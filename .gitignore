@@ -1,0 +1,7 @@
+# Only the project itself is tracked; renders, builds and local tooling stay out.
+/*
+!/.gitignore
+!/README.md
+!/bloom.py
+!/test_bloom.py
+!/shark_reference.npz
