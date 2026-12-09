@@ -1052,14 +1052,18 @@ def test_moonlight_glitters_on_the_lake():
     low = slice(30, 40)
     x = np.arange(120)
     near, far = np.abs(x - cx) < 10, np.abs(x - cx) > 35
-    _, pm, pr = r.lake_petal(26.6, *r.petal_position(26.6))       # the floating petal is not water
-    boat = (pm | pr).reshape(r.h, 2, r.w, 2).any(axis=(1, 3))[low]
-    far = far & ~boat.any(axis=0)
+    fp = r.fin_position(26.6)                                       # the fin and its wake are not still water
+    boat = np.zeros((r.h, r.w), bool)[low]
+    if fp is not None:
+        _, pm, pr = r.lake_fin(26.6, *fp)
+        wk = r.fin_wake(26.6) > 0.02
+        boat = (pm | pr | wk).reshape(r.h, 2, r.w, 2).any(axis=(1, 3))[low]
     La, Lb = _lum(a)[low], _lum(b)[low]
-    assert La[:, near].mean() > 3 * La[:, far].mean() + 2, "a path of moonlight across the water"
+    still = ~boat                                                   # only the cells the fin leaves alone
+    assert La[still & near].mean() > 3 * La[still & far].mean() + 2, "a path of moonlight across the water"
     assert (np.abs(La - Lb)[:, near] > 30).mean() > 0.05, "it glitters: sparkles change from frame to frame"
     ch = a.ch[low]
-    drawn = ch[ch != " "]
+    drawn = ch[(ch != " ") & still]
     assert drawn.size and np.isin(drawn, list(".-~=_,'`")).mean() > 0.8, "drawn as ripples"
 
 
@@ -1223,65 +1227,102 @@ def test_the_title_rises_out_of_the_lake():
     assert "Siddharth" not in "\n".join("".join(x) for x in gone.ch), "it leaves as the moon collapses"
 
 
-def test_a_petal_drifts_across_the_reflection():
+def _fin(r, t):
+    """(rgb, fin pixels, reflection pixels) of the shark fin at story time t."""
+    return r.lake_fin(t, *r.fin_position(t))
+
+
+def test_a_shark_fin_cuts_across_the_lake():
     r = bloom.Renderer(120, 40)
-    a, b = r.petal_position(29.0), r.petal_position(33.0)
+    assert not hasattr(r, "lake_petal") and not hasattr(bloom, "PETAL_DRIFT"), "the petal is gone"
+    a, b = r.fin_position(29.0), r.fin_position(33.0)
     assert a is not None and b is not None
     hz = r.moon_geometry(31.0)[3]
-    assert a[1] < hz and b[1] < hz, "on the water"
-    assert abs(b[0] - a[0]) > 0.1, "it drifts"
-    petal = r.moon_scene(31.0, 1.0)[5]
-    assert 6 <= petal.sum() < 90, "a single petal, not a raft"
+    assert a[1] < hz and b[1] < hz, "in the water"
+    assert b[0] - a[0] > 0.15, "it glides across, left to right"
+    fin = r.moon_scene(31.0, 1.0)[5]
+    assert 10 <= fin.sum() < 120, fin.sum()
+    _, m, _ = _fin(r, 31.0)
+    rows = np.argwhere(m)[:, 0]
+    assert rows.min() > (r.hs / 2 - hz * r.f), "it stays below the horizon"
 
 
-def test_the_lake_petal_is_a_lit_3d_petal():
-    """A real petal, not a glyph sticker: shaded across its curve, rimmed with
-    moonlight where it faces the moon, and drawn with the lily's own shading glyphs."""
+def test_the_fin_is_a_lit_3d_fin():
+    """A real dorsal fin: tall, swept back to a point, shark-grey, backlit by the
+    moon (a silver rim on its edges), shaded across its curved surface and drawn
+    with the shading glyphs of everything else that is solid."""
     r = bloom.Renderer(120, 40)
     t = 31.0
-    img, mask, refl = r.lake_petal(t, *r.petal_position(t))
-    assert mask.sum() > 60, mask.sum()
-    lum = img[mask].mean(axis=1)
-    assert lum.std() / lum.mean() > 0.25, "shaded across its curve, not flat"
-    assert np.percentile(lum, 97) > 2.0 * np.median(lum), "a bright moonlit rim"
-    blue = img[mask]
-    assert (blue[:, 2] > blue[:, 0]).mean() > 0.8, "a lily-blue petal"
+    img, m, _ = _fin(r, t)
+    assert m.sum() > 80, m.sum()
+    yx = np.argwhere(m)
+    top, bot = yx[:, 0].min(), yx[:, 0].max()
+    h = bot - top + 1
+
+    def width(lo, hi):
+        sel = yx[(yx[:, 0] >= lo) & (yx[:, 0] <= hi), 1]
+        return np.ptp(sel) + 1
+    assert width(top, top + h // 4) < 0.45 * width(bot - h // 4, bot), "tapers to a tip"
+    tip_x = yx[yx[:, 0] <= top + 1, 1].mean()
+    base_x = yx[yx[:, 0] >= bot - 1, 1].mean()
+    assert tip_x < base_x, "swept back, behind the direction it travels"
+    lum = img[m].mean(axis=1)
+    assert lum.std() / lum.mean() > 0.3, "shaded, not flat"
+    assert np.percentile(lum, 97) > 2.5 * np.median(lum), "a bright moonlit rim"
+    rgb = img[m]
+    assert np.median(np.ptp(rgb, axis=1) / np.maximum(rgb.mean(axis=1), 1)) < 0.5, "grey, not lily-blue"
     f = r.render(t)
-    petal_c = r.moon_scene(t, 1.0)[5]
-    chars = set(f.ch[petal_c])
-    assert not chars <= set("(=)o "), chars
+    cells = r.moon_scene(t, 1.0)[5]
+    chars = set(f.ch[cells])
     assert len(chars) >= 4, chars
 
 
-def test_the_lake_petal_has_a_wavering_reflection():
+def test_the_fin_has_a_reflection_and_a_wake():
     r = bloom.Renderer(120, 40)
     t = 31.0
-    img, mask, refl = r.lake_petal(t, *r.petal_position(t))
+    img, m, refl = _fin(r, t)
     assert refl.sum() > 20
-    assert np.argwhere(refl)[:, 0].mean() > np.argwhere(mask)[:, 0].mean(), "below the petal"
-    assert not (refl & mask).any()
-    assert img[refl].mean() < 0.6 * img[mask].mean(), "dimmer than the petal itself"
+    assert np.argwhere(refl)[:, 0].mean() > np.argwhere(m)[:, 0].mean(), "below the fin"
+    assert not (refl & m).any()
+    assert img[refl].mean() < 0.6 * img[m].mean(), "dimmer than the fin itself"
+    wake = r.fin_wake(t)                                   # light on the water, (hs, ws)
+    px, py = r.fin_position(t)
+    col = int(r.ws / 2 + 2 * r.f * px)
+    row = int(r.hs / 2 - r.f * py)
+    L = max(int(r.lake_fin_size()[1] * 2 * r.f), 2)        # a fin's length, in sub-samples
+    behind = wake[row - 3:row + 8, max(0, col - 4 * L):col - L].mean()
+    ahead = wake[row - 3:row + 8, col + 2 * L:min(r.ws, col + 5 * L)].mean()
+    assert behind > 3 * ahead + 1e-3, (behind, ahead)
+    # the wake fans out: wider further behind
+    near = (wake[:, max(0, col - 2 * L):col - L] > 0.05).any(axis=1)
+    far = (wake[:, max(0, col - 5 * L):col - 4 * L] > 0.05).any(axis=1)
+    assert far.sum() > near.sum(), (far.sum(), near.sum())
 
 
-def test_the_lake_petal_rocks_and_turns_smoothly():
+def test_the_fin_rises_glides_and_sinks():
     r = bloom.Renderer(120, 40)
 
-    def pose(t):
-        _, m, _ = r.lake_petal(t, *r.petal_position(t))
-        yx = np.argwhere(m).astype(float)
-        c = yx.mean(axis=0)
-        ev, vec = np.linalg.eigh(np.cov((yx - c).T * np.array([[1.0], [0.5]])))
-        ax = vec[:, -1]
-        return c, math.degrees(math.atan2(ax[0], ax[1])) % 180, m.sum()
-    real = np.arange(33.0, 39.0, 1 / 30)
+    def size(t):
+        return 0 if r.fin_position(t) is None else _fin(r, t)[1].sum()
+    a, b = bloom.FIN_DRIFT
+    assert size(a + 0.1) < 0.3 * size(31.0), "it rises out of the water"
+    assert size(b - 0.1) < 0.3 * size(31.0), "it slips back under"
+    assert r.fin_position(bloom.COLLAPSE[0] + 1.0) is None, "gone before the moon dies"
+
+
+def test_the_fin_glides_smoothly():
+    r = bloom.Renderer(120, 40)
+    real = np.arange(33.0, 42.0, 1 / 30)
     ts = [r.story_time(x) for x in real]
-    poses = [pose(t) for t in ts]
-    c = np.array([p[0] for p in poses])
-    ang = np.unwrap(np.radians([p[1] for p in poses]) * 2) / 2
-    step = np.linalg.norm(np.diff(c, axis=0), axis=1)
-    assert step.max() < 2.0, ("the petal jumps", step.max())
-    assert np.degrees(np.ptp(ang)) > 4, "it turns and rocks as it drifts"
-    assert np.degrees(np.abs(np.diff(ang)).max()) < 6, "...gently"
+    ts = [t for t in ts if bloom.FIN_DRIFT[0] + 1.6 <= t <= bloom.FIN_DRIFT[1] - 1.6]
+    assert len(ts) > 30
+    cs = []
+    for t in ts:
+        _, m, _ = _fin(r, t)
+        cs.append(np.argwhere(m).mean(axis=0))
+    step = np.linalg.norm(np.diff(np.array(cs), axis=0), axis=1)
+    assert step.max() < 2.0, ("the fin jumps", step.max())
+    assert np.abs(np.diff(step)).max() < 1.5, "no lurches"
 
 
 def test_the_moon_collapses_into_a_white_dot():
@@ -1342,6 +1383,20 @@ def test_the_ending_survives_tiny_windows():
         for t in (25.5, 29.0, 29.25, 30.5, 30.75, 33.0, 37.0, 38.15, 39.5):
             f = r.render(t)
             assert np.isfinite(f.fg).all() and f.fg.max() <= 255
-        for t in (25.5, 31.0, 36.9):                       # the floating petal, even off-screen
-            img, m, refl = r.lake_petal(t, *r.petal_position(t))
+        for t in (26.0, 31.0, 35.5):                       # the shark fin, even off-screen
+            assert np.isfinite(r.fin_wake(t)).all()
+            img, m, refl = r.lake_fin(t, *r.fin_position(t))
             assert img.shape == (r.hs, r.ws, 3) and np.isfinite(img).all()
+
+
+def test_the_fin_never_crosses_the_title():
+    """The fin swims below the title on every screen shape the web player uses,
+    and is still there to see."""
+    for w, h in bloom.web_grids() + [(120, 40), (80, 24)]:
+        r = bloom.Renderer(w, h)
+        big, top, _, _, _ = r.ending_layout()
+        name_row = top + (6 if big else 1) + 3
+        for t in (31.8, 32.6, 33.6):
+            cells = r.moon_scene(t, 1.0)[5]
+            assert cells.sum() >= 3, (w, h, t, cells.sum())
+            assert np.argwhere(cells)[:, 0].min() > name_row, (w, h, t)

@@ -13,8 +13,9 @@ A 50-second looping terminal animation, rendered in real 3D.
   III. The bud unfurls into a lily with glowing veins, freckled tepals and a
        galaxy glowing through its petals.
   IV.  The lily turns its face to us and we sink into its throat, whose glow
-       swells into a full moon over a lake.  A single petal floats across
-       the moon's reflection and the title rises out of the water.
+       swells into a full moon over a lake.  The shark's dorsal fin rises and
+       glides through the moon's reflection, trailing a wake, as the title
+       rises out of the water.
   V.   The moon slowly collapses into a white point that streaks back to the
        shark's tail tip - and the loop begins again.
 
@@ -83,7 +84,12 @@ DIVE = (21.5, 26.5)          # the lily turns its face to us and we sink into it
 SKY = (24.6, 27.2)           # ...whose glow swells into the moon over a lake
 DRIFT = (27.6, 31.2)         # the camera drifts down: more lake, the moon riding higher
 TITLE_RISE = (28.6, 31.6)    # the title rises out of the moon's reflection
-PETAL_DRIFT = (25.5, 37.0)   # one lily petal floats across the reflection
+FIN_DRIFT = (25.6, 35.9)     # the shark's fin glides across the moon's path, then dives
+FIN_RISE = 1.6               # ...rising out of the water and slipping back under
+FIN_DEPTH = 0.55             # how far down the lake it swims (0 horizon .. 1 bottom)
+FIN_VIEW_EL = 11.0           # we look across the water from just above it (degrees)
+FIN_BEAT = 0.42              # tail beats per second as it cruises
+FIN_BODY = 2.6               # the body under the water reaches this far behind the fin (fin lengths)
 COLLAPSE = (35.0, 38.2)      # the moon shrinks, then rushes in to a white point
 FLING = (38.2, 40.0)         # the point streaks back to the shark's tail tip; loop
 
@@ -1843,65 +1849,105 @@ class Renderer:
         rush = 1 - span(c, 0.6, 1.0) ** 2.6
         return max(slow * rush, 0.0)
 
-    def petal_position(self, t):
-        """Where the floating petal is on the lake (view x, y), or None."""
-        if not PETAL_DRIFT[0] <= t <= PETAL_DRIFT[1]:
+    def fin_position(self, t):
+        """Where the shark's dorsal fin cuts the lake (view x, y of its waterline), or
+        None.  It glides steadily across the moon's path, left to right."""
+        if not FIN_DRIFT[0] <= t <= FIN_DRIFT[1]:
             return None
         ymax, xmax = self.hs / (2 * self.f), self.ws / (4 * self.f)
         hz = self.moon_geometry(t)[3]
-        s = span(t, *PETAL_DRIFT)
-        x = lerp(-0.85, 0.75, s) * xmax + 0.02 * xmax * math.sin(1.1 * t)
-        y = hz - 0.5 * (hz + ymax) + 0.008 * math.sin(1.3 * t + 0.4)
+        x = lerp(-0.95, 0.9, span(t, *FIN_DRIFT)) * xmax
+        y = hz - self._fin_layout()[0] * (hz + ymax) + 0.003 * math.sin(1.1 * t + 0.4)
         return x, y
 
-    def lake_petal_length(self):
-        """The floating petal's length, tip to base, in view units."""
-        return max(0.24 * self.ws / (4 * self.f), 10.0 / self.f)
+    def _fin_layout(self):
+        """(how far down the lake the fin's waterline is, 0 horizon .. 1 bottom; its
+        height in rows).  It swims below the title, which can reach into the water,
+        and leaves room under its waterline for its reflection."""
+        big, top, hz_row, _, _ = self.ending_layout()
+        name_row = top + (6 if big else 1) + 3              # the title block's last line
+        free = max(name_row + 2, hz_row + 1)                # the first row clear of it all
+        room = self.h - free                                # water rows below that
+        rows = max(min(0.15 * self.h, 0.55 * room), 1.5)
+        water = max(min(free + rows + 0.6, self.h - 0.25 * rows - 1), hz_row + 0.5)
+        lake = max(self.h - hz_row, 1)
+        depth = FIN_DEPTH if room <= 2 else min(max((water - hz_row) / lake, 0.05), 0.95)
+        return depth, rows
 
-    def _lake_petal_mesh(self):
-        """The floating petal at rest, built once per window: points, normals, colour, glow."""
-        cached = getattr(self, "_lake_mesh", None)
+    def lake_fin_size(self):
+        """(height above the water, length at the waterline) of the fin, view units."""
+        H = max(self._fin_layout()[1], 1.5) * 2 / self.f
+        return H, 1.1 * H
+
+    def fin_emerged(self, t):
+        """How far the fin has risen out of the water (0..1): up, glide, then under."""
+        a, b = FIN_DRIFT
+        return smooth(span(t, a, a + FIN_RISE)) * (1 - smooth(span(t, b - FIN_RISE, b)))
+
+    def _fin_mesh(self):
+        """A shark's dorsal fin, built once per window (points, normals), height 1:
+        airfoil sections from root to tip, its leading edge curving back to a swept
+        tip, its trailing edge hollowed (falcate), thick at the root, thin at the tip.
+        X points the way it travels, Y up, Z across."""
+        cached = getattr(self, "_fin_cache", None)
         if cached is not None:
             return cached
-        m = tepal(0, 0.55, 72, 26, 0.0, 1.0, wrap=0.0)          # the tip curls up a little
-        P, N = m.P.astype(np.float64), m.N.astype(np.float64)
-        # Lay it on the water: its length along X, its cupped inner face up (Y), its
-        # width across (Z, into the scene).
-        n_in = normalize(N.mean(axis=0))
-        ax_l = P[np.argmax(np.linalg.norm(P, axis=1))] - P[0]
-        ax_l = normalize(ax_l - n_in * (ax_l @ n_in))
-        ax_w = np.cross(ax_l, n_in)
-        R0 = np.stack([ax_l, n_in, ax_w])                        # rows: new X, Y, Z
-        P = (P - P.mean(axis=0)) @ R0.T
-        N = N @ R0.T
-        P *= self.lake_petal_length() / max(float(np.ptp(P[:, 0])), 1e-6)
-        P[:, 1] -= P[:, 1].min()                                 # it sits on the water
-        self._lake_mesh = (P, N, m.alb_in.astype(np.float64), m.glow.astype(np.float64))
-        return self._lake_mesh
+        H = self.lake_fin_size()[0]
+        px_tall = H * self.f                                 # sub-sample rows it spans
+        nu = int(np.clip(4 * px_tall, 40, 220))
+        nt = int(np.clip(3 * px_tall, 36, 160))
+        u = np.linspace(-0.25, 1.0, nu)[:, None]            # a little below the waterline too
+        uc = np.clip(u, 0, 1)
+        th = np.linspace(0, 2 * np.pi, nt, endpoint=False)[None, :]
+        chord = 1.08 * (1 - uc) ** 0.8 + 0.035
+        sweep = 0.78 * uc ** 1.45                            # the tip rakes back
+        x_le = 0.55 - sweep
+        x_te = x_le - chord + 0.16 * np.sin(np.pi * uc ** 0.75) * (1 - uc) ** 0.3   # hollowed
+        s = (1 - np.cos(th)) / 2                             # 0 leading edge .. 1 trailing edge
+        side = np.where(np.sin(th) >= 0, 1.0, -1.0)
+        naca = 5 * (0.2969 * np.sqrt(s) - 0.126 * s - 0.3516 * s ** 2 + 0.2843 * s ** 3 - 0.1036 * s ** 4)
+        thick = 0.24 * (x_le - x_te) * (1 - 0.5 * uc)
+        X = x_le - s * (x_le - x_te)
+        Y = np.broadcast_to(u, X.shape)
+        Z = side * naca * thick + 0.035 * uc ** 2            # the tip leans a touch
+        P = np.stack([X, Y, Z], -1)
+        du = np.gradient(P, axis=0)
+        dt = (np.roll(P, -1, axis=1) - np.roll(P, 1, axis=1)) / 2
+        N = np.cross(du, dt)
+        N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
+        outward = P - P.mean(axis=1, keepdims=True)          # away from each section's centre
+        N *= np.sign(np.sum(N * outward, axis=-1, keepdims=True) + 1e-12)
+        self._fin_cache = (P.reshape(-1, 3), N.reshape(-1, 3))
+        return self._fin_cache
 
-    def lake_petal(self, t, px, py):
-        """One lily petal floating on the lake at view (px, py): the lily's own 3D tepal,
-        cupped like a little boat, rocking on the ripples and slowly turning as it drifts,
-        lit by the moon behind it (a silver rim, light glowing through the blade) over
-        a dim, wavering reflection.  Returns (rgb at sub-sample resolution, petal
-        pixels, reflection pixels)."""
+    def lake_fin(self, t, px, py):
+        """The shark's dorsal fin gliding through the lake at view (px, py): a real 3D
+        fin, swaying as the shark swims, cut cleanly by the water, backlit by the moon
+        (dark grey, its edges rimmed with silver, a wet sheen) over its own dim,
+        wavering reflection.  Returns (rgb at sub-sample resolution, fin pixels,
+        reflection pixels)."""
         img = np.zeros((self.hs, self.ws, 3), F32)
-        P, N, alb, glow = self._lake_petal_mesh()
-        # It turns slowly as it drifts and rocks on the ripples.
-        s = t - PETAL_DRIFT[0]
-        yaw = 0.35 + 0.2 * s + 0.12 * math.sin(0.37 * t)
-        roll = 0.09 * math.sin(1.25 * t)
-        pitch = 0.06 * math.sin(0.9 * t + 1.0)
-        R = rot_y(yaw).astype(np.float64) @ rot_x(roll).astype(np.float64)
-        cz, sz = math.cos(pitch), math.sin(pitch)
-        R = R @ np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
-        P, N = P @ R.T, N @ R.T
-        py = py + 0.004 * math.sin(1.25 * t + 0.5)                 # it bobs
-        el = math.radians(24)                                       # we look down onto the lake
+        empty = np.zeros((self.hs, self.ws), bool)
+        H = self.lake_fin_size()[0]
+        up = self.fin_emerged(t)
+        if up <= 1e-3:
+            return img, empty, empty.copy()
+        P, N = self._fin_mesh()
+        # The shark swims: its fin yaws gently with each tail beat and banks a little.
+        beat = 2 * math.pi * FIN_BEAT * t
+        R = (rot_y(0.2 + 0.13 * math.sin(beat)).astype(np.float64)
+             @ rot_x(0.045 * math.sin(beat - 1.1)).astype(np.float64))
+        P, N = P * H @ R.T, N @ R.T
+        P = P + np.array([0.0, (up - 1) * 1.15 * H, 0.0])  # rising out of / sinking into the lake
+        dry = P[:, 1] >= 0                                  # the water cuts it
+        if not dry.any():
+            return img, empty, empty.copy()
+        el = math.radians(FIN_VIEW_EL)
         ce, se = math.cos(el), math.sin(el)
         V = np.array([0.0, se, -ce])
         mx, my, _, hz = self.moon_geometry(t)
-        L = normalize(np.array([(mx - px) * 0.6, max(my - hz, 0.2), 1.0]))
+        L = normalize(np.array([(mx - px) * 0.8, max(my - hz, 0.2) * 0.8, 1.0]))   # behind, above
+        sky = normalize(np.array([0.5, 0.75, -0.55]))      # the moonlit sky, ahead and above
 
         def project(Q):
             sx = px + Q[:, 0]
@@ -1925,39 +1971,94 @@ class Renderer:
             out[pix[first]] = rgb[first]
             return out.reshape(self.hs, self.ws, 3), mask.reshape(self.hs, self.ws)
 
-        # Moonlight: the moon is up and behind the petal, so the blade glows through
-        # where it faces away, and its edges catch a silver rim.
-        n = N * np.sign(N @ V + 1e-9)[:, None]                      # the side we see
-        diff = np.clip(n @ L, 0, 1)
-        back = np.clip(-(n @ L), 0, 1)
-        rim = (1 - np.abs(N @ V)) ** 3.5
-        H = normalize(L + V)
-        spec = np.clip(n @ H, 0, 1) ** 40
-        rgb = (alb * (0.1 + 0.32 * diff)[:, None]
-               + PETAL_GLOW * (0.55 * back)[:, None]
-               + MOON_SILVER * (1.6 * rim * (0.35 + 0.65 * np.abs(N @ L)))[:, None]
-               + MOON_SILVER * (0.7 * spec)[:, None]
-               + glow * 0.15).astype(F32)
+        P, N = P[dry], N[dry]
+        # Lit softly by the sky ahead of it, so the rounded leading edge is brighter than
+        # the trailing one, a little by the bright water below, and from behind by the
+        # moon: a silver rim on its edges and a wet glint where it tilts toward the light.
+        n = N * np.sign(N @ V + 1e-9)[:, None]                       # the side we see
+        fill = np.clip(n @ sky, 0, 1)
+        bounce = np.clip(-n[:, 1], 0, 1)
+        rim = (1 - np.abs(N @ V)) ** 2.4
+        spec = np.clip(n @ normalize(L + V), 0, 1) ** 30
+        height = np.clip(P[:, 1] / H, 0, 1)
+        alb = SKIN_DORSAL.astype(np.float64)
+        rgb = (alb * ((0.1 + 1.7 * fill ** 1.8 + 0.35 * bounce) * (0.8 + 0.3 * height))[:, None]
+               + MOON_SILVER * (1.25 * rim)[:, None]
+               + MOON_SILVER * (0.9 * spec)[:, None]).astype(F32)
+        # Where it meets the water it is lost in foam (drawn by fin_wake), not skin.
+        clear = P[:, 1] >= 0.15 * H
         row, col, depth = project(P)
-        pimg, pmask = splat(row, col, depth, rgb)
-        # Its reflection: mirrored in the water line, dimmer, wavering with the ripples.
+        fimg, fmask = splat(row[clear], col[clear], depth[clear], rgb[clear])
+        # Its reflection: mirrored in the water line, dimmer, broken up by the ripples.
         Q = P * np.array([1.0, -1.0, 1.0])
         rrow, rcol, rdepth = project(Q)
-        rcol = rcol + np.round(1.3 * np.sin(0.8 * rrow + 2.4 * t)).astype(int)
-        rimg, rmask = splat(rrow, rcol, rdepth, rgb * F32(0.3))
-        rmask &= ~pmask
-        img = np.where(pmask[..., None], pimg, np.where(rmask[..., None], rimg, img))
-        return img, pmask, rmask
+        rcol = rcol + np.round(1.4 * np.sin(0.9 * rrow + 2.6 * t)).astype(int)
+        rimg, rmask = splat(rrow, rcol, rdepth, rgb * F32(0.32))
+        rmask &= ~fmask
+        img = np.where(fmask[..., None], fimg, np.where(rmask[..., None], rimg, img))
+        return img, fmask, rmask
+
+    def fin_shadow(self, t):
+        """The shark's body under the surface (hs, ws, 0..1): a long dark shape from
+        just ahead of the dorsal fin back to the tail, blotting out the moonlight."""
+        out = np.zeros((self.hs, self.ws), F32)
+        fp = self.fin_position(t)
+        up = self.fin_emerged(t)
+        if fp is None or up <= 1e-3:
+            return out
+        px, py = fp
+        H, Lf = self.lake_fin_size()
+        x = (self.X + 0.5 - self.ws / 2) / (2 * self.f)
+        y = -(self.Y + 0.5 - self.hs / 2) / self.f
+        nose, tail = px + 0.9 * Lf, px - FIN_BODY * Lf
+        s = np.clip((nose - x) / (nose - tail), 0, 1)           # 0 at the nose .. 1 at the tail
+        girth = 0.3 * H * np.sqrt(np.clip(s, 0, 1)) * (1 - s) ** 0.6 * 2.4 + 1e-6
+        body = (x <= nose) & (x >= tail)
+        d = np.abs(y - (py - 0.3 * H)) / girth
+        out = body * np.clip(1 - d, 0, 1) ** 0.8 * up
+        return out.astype(F32)
+
+    def fin_wake(self, t):
+        """Moonlight caught by the fin's wake (hs, ws, 0..1): a V of diverging ripples
+        spreading behind it at the Kelvin angle, little crests riding along each arm,
+        and a bright curl of foam where the fin cuts the water."""
+        out = np.zeros((self.hs, self.ws), F32)
+        fp = self.fin_position(t)
+        up = self.fin_emerged(t)
+        if fp is None or up <= 1e-3:
+            return out
+        px, py = fp
+        _, Lf = self.lake_fin_size()
+        hz = self.moon_geometry(t)[3]
+        se = math.sin(math.radians(FIN_VIEW_EL))
+        x = (self.X + 0.5 - self.ws / 2) / (2 * self.f)
+        y = -(self.Y + 0.5 - self.hs / 2) / self.f
+        along = (px + 0.3 * Lf) - x                       # distance behind the fin's nose
+        across = (y - py) / se                            # depth on the water, toward / away from us
+        speed = 1.85 * (self.ws / (4 * self.f)) / (FIN_DRIFT[1] - FIN_DRIFT[0])
+        travelled = max(t - FIN_DRIFT[0], 0.0) * speed
+        on = (along > 0) & (along < travelled) & (y < hz)
+        a = np.maximum(along, 0)
+        width = 0.05 * Lf + 0.07 * a
+        arm = np.exp(-((np.abs(across) - 0.36 * a) / width) ** 2)
+        crests = 0.55 + 0.45 * np.sin(2 * np.pi * a / (0.45 * Lf) - 5.0 * t) ** 2
+        inner = (np.abs(across) < 0.36 * a) * 0.35 * np.cos(2 * np.pi * a / (0.6 * Lf) - 4.0 * t) ** 8
+        fade = np.exp(-a / (3.2 * Lf)) * np.clip(a / (0.25 * Lf), 0, 1)
+        wake = (arm * crests + inner) * fade
+        foam = np.exp(-(((x - px) / (0.6 * Lf)) ** 2 + (across / (0.12 * Lf)) ** 2))
+        foam *= 0.75 + 0.25 * np.sin(23 * x / max(Lf, 1e-3) + 7 * t)
+        out = (on * wake * 0.8 + foam * (y < py + 0.02 * Lf) * 0.9) * up
+        return np.clip(out, 0, 1).astype(F32)
 
     def moon_scene(self, t, k):
         """Out of the lily's glowing throat: a real moon, a day or two from full, close
         at first; the camera draws back, then drifts down so the lake and the moon's
-        rippling reflection fill more of the frame, a single petal floating across it.
+        rippling reflection fill more of the frame, a shark's fin gliding across it.
         Then the moon slowly shrinks and rushes in to a white point while the navy
         drains from sky and water.
 
         Returns (image at sub-sample resolution, lake cells, open-sky cells, background
-        colour per cell, star brightness per cell, petal cells)."""
+        colour per cell, star brightness per cell, fin cells)."""
         ymax = self.hs / (2 * self.f)
         mx, my, R, hz = self.moon_geometry(t)
         c = self.collapse_phase(t)
@@ -2010,27 +2111,20 @@ class Renderer:
             spark = hash2(self.Y * 1.0, np.floor(self.X / 3) + frame_no * 7.3) > (0.9 - 0.1 * path)
             glints = path * (0.25 + 0.75 * spark) * (0.35 + 0.65 * spark)
             img += (lake * (mirror + 0.55 * glints * path))[..., None] * tone(MOON_SILVER) * F32(lk)
-        # One petal of the lily, floating across the reflection, rimmed with moonlight,
-        # with a few rings of ripples spreading behind it.
-        petal_px = np.zeros((self.hs, self.ws), bool)
-        pp = self.petal_position(t)
-        if pp is not None and lk > 0.01:
-            px, py = pp
-            a = 0.5 * self.lake_petal_length()
-            for kk in range(1, 5):
-                back = self.petal_position(max(PETAL_DRIFT[0], t - 0.9 * kk))
-                if back is None:
-                    continue
-                rr = a * (0.6 + 0.55 * kk)
-                ring = np.hypot((x - back[0]) / rr, (y - back[1]) / (0.32 * rr))
-                img += (lake * np.exp(-((ring - 1) / 0.07) ** 2) * 0.22 * (1 - kk / 5))[..., None] \
-                    * tone(MOON_SILVER) * F32(lk)
-            pimg, inside, refl = self.lake_petal(t, px, py)
+        # The shark's dorsal fin glides through the moon's path, its wake catching
+        # the light behind it.
+        fin_px = np.zeros((self.hs, self.ws), bool)
+        fp = self.fin_position(t)
+        if fp is not None and lk > 0.01:
+            img *= (1 - 0.65 * lake * self.fin_shadow(t))[..., None]
+            wake = self.fin_wake(t)
+            img += (lake * wake)[..., None] * tone(MOON_SILVER) * F32(0.6 * lk)
+            fimg, inside, refl = self.lake_fin(t, *fp)
             inside &= lake
             refl &= lake
-            img = np.where(inside[..., None], tone(pimg) * F32(lk), img)
-            img = np.where(refl[..., None], np.maximum(img, tone(pimg) * F32(lk)), img)
-            petal_px = inside
+            img = np.where(inside[..., None], tone(fimg) * F32(lk), img)
+            img = np.where(refl[..., None], np.maximum(img, tone(fimg) * F32(lk)), img)
+            fin_px = inside
 
         # Cells: where the lake is, and where the open sky is (away from the moon).
         yc = -((np.arange(self.h, dtype=F32) * 2 + 1) - self.hs / 2) / self.f
@@ -2038,7 +2132,7 @@ class Renderer:
         lake_c = np.broadcast_to((yc < hz)[:, None], (self.h, self.w)) & (lk > 0.05)
         dc = np.hypot((xc[None, :] - mx) / max(R, 1e-3), (yc[:, None] - my) / max(R, 1e-3))
         open_sky = ~lake_c & (dc > 1.12) & (lk > 0.05)
-        petal_c = petal_px.reshape(self.h, 2, self.w, 2).any(axis=(1, 3))
+        fin_c = fin_px.reshape(self.h, 2, self.w, 2).any(axis=(1, 3))
         # Background: a navy gradient deepening toward the horizon, the lake darker below.
         s_up = np.clip((yc - hz) / max(ymax - hz, 1e-3), 0, 1) ** 0.7
         qc = np.clip((hz - yc) / max(hz + ymax, 1e-3), 0, 1)
@@ -2058,7 +2152,7 @@ class Renderer:
         on = hs_ > 0.93
         star_b[rows[on], cols[on]] = tw[on]
         star_b *= open_sky & (dc > 1.3)
-        return img, lake_c, open_sky, bg.astype(F32), star_b * F32(lk), petal_c
+        return img, lake_c, open_sky, bg.astype(F32), star_b * F32(lk), fin_c
 
     def spark_at(self, t):
         """The white point of light: where it is (sub-sample Y, X) and a short comet tail
@@ -2218,8 +2312,8 @@ class Renderer:
                 surface = mask
             f = self.compose(buf, mask, surface, RAMP_SKY if sky > 0.3 else RAMP_SURFACE)
             if scene is not None and sky > 0.3:
-                _, lake, open_sky, bg, star_b, petal = scene
-                lake = lake & ~petal
+                _, lake, open_sky, bg, star_b, fin = scene
+                lake = lake & ~fin
                 lum = np.clip(f.fg.mean(axis=2) / 255.0, 0, 1)
                 lit = f.ch != " "
                 li = np.clip((lum * 2.2 * (len(LAKE_RAMP) - 1) + 0.6).astype(int), 1, len(LAKE_RAMP) - 1)
@@ -2228,12 +2322,13 @@ class Renderer:
                 f.ch = np.where(lake & lit, LAKE_RAMP[li], f.ch)
                 si = np.clip((lum * 1.8 * (len(STAR_RAMP) - 1) + 0.5).astype(int), 0, len(STAR_RAMP) - 1)
                 f.ch = np.where(open_sky & lit, STAR_RAMP[si], f.ch)
-                face = ~lake & ~open_sky & ~petal & lit          # the moon and its glow
-                # The floating petal is shaded like the lily it came from.
-                pg = np.clip(lum * 1.25, 0, 1) ** 0.78
+                face = ~lake & ~open_sky & ~fin & lit          # the moon and its glow
+                # The fin is solid: dense glyphs even in shadow, densest where the
+                # moonlight catches it; its colour carries the shading.
+                pg = np.clip(0.4 + 0.75 * lum, 0, 1)
                 pk = np.clip((pg * (len(RAMP_SURFACE) - 1) + 0.5).astype(int), 1, len(RAMP_SURFACE) - 1)
-                f.ch = np.where(petal & lit, RAMP_SURFACE[pk], f.ch)
-                f.fg = np.where(petal[..., None], np.maximum(f.fg, 24), f.fg)
+                f.ch = np.where(fin & lit, RAMP_SURFACE[pk], f.ch)
+                f.fg = np.where(fin[..., None], np.maximum(f.fg, 24), f.fg)
                 mi = np.clip((lum * (len(MOON_RAMP) - 1) * 1.05 + 0.5).astype(int), 0, len(MOON_RAMP) - 1)
                 f.ch = np.where(face, MOON_RAMP[mi], f.ch)
                 star = star_b > 0.05

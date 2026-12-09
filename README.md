@@ -15,8 +15,9 @@ lighting.
 3. The bud unfurls into a lily with glowing veins, freckled petals and a galaxy
    shining through them.
 4. The lily turns its face to you and you sink into its throat, whose glow
-   swells into a moon over a lake. A single petal floats across the moon's
-   reflection and the title rises out of the water.
+   swells into a moon over a lake. The shark's dorsal fin rises and glides
+   through the moon's reflection, trailing a wake, as the title rises out of
+   the water.
 5. The moon slowly collapses into a white point that streaks back to the
    shark's tail tip, and the loop begins again.
 
