@@ -7,168 +7,58 @@
 <title>Bloom</title>
 <meta name="description" content="Bloom: an animated ASCII film in deep blue by Siddharth Nandy. A spark becomes a shark whose tail turns into a lily that blooms and melts into a moonlit nocturne.">
 <style>
-/* VOICE  quiet and cinematic: the animation is the whole page
-   IDEA   a dark screening room; the curtain lifts on a moonlit ASCII film
-   PICTURE the pre-rendered ASCII loop, drawn by the GPU, with light that blooms off every glyph,
-           drifting pollen, falling petals, a lantern that follows the hand, ripples where you touch
-   COLOUR and TYPE  deep navy ground, moonlit silver-blue text, thin wide-tracked sans
-   LAYOUT one full-bleed stage; a whisper-quiet control rail that appears only when wanted */
-:root{color-scheme:dark;--ink:#9db7ea;--dim:#5a73a8;--glow:#7fa6ff;--deep:#050a18}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden}
-body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#5a73a8;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 #stage{position:fixed;inset:0}
-canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
-body.idle canvas{cursor:none}
-
-/* ---- the curtain ---------------------------------------------------------- */
-#veil{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:24px;
-  background:radial-gradient(ellipse 70% 60% at 50% 46%,#0b1430 0%,#040814 55%,#000 100%);transition:opacity 1.6s ease,visibility 0s 1.6s;z-index:5}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+body.idle,body.idle canvas{cursor:none}
+#veil{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:5;cursor:pointer;transition:opacity 1.4s ease,visibility 0s 1.4s}
 #veil.gone{opacity:0;visibility:hidden;pointer-events:none}
-#lily{margin:0 0 6px;font:12px/1.12 ui-monospace,"Cascadia Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;color:#6f95ec;white-space:pre;text-align:left;
-  text-shadow:0 0 8px #3f6fe0,0 0 22px #2347a8;animation:breathe 4.8s ease-in-out infinite}
-#lily b{font-weight:400;color:#e4ecff;text-shadow:0 0 10px #9fc0ff,0 0 26px #5d8cff}
-@keyframes breathe{0%,100%{opacity:.78;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
-#veil h1{margin:0;font-weight:200;font-size:clamp(40px,9vw,76px);line-height:1;letter-spacing:.42em;padding-left:.42em;
-  background:linear-gradient(100deg,#5f7fc4 0%,#cfe0ff 38%,#ffffff 50%,#cfe0ff 62%,#5f7fc4 100%);background-size:250% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 7s ease-in-out infinite;filter:drop-shadow(0 0 18px #2a4fae)}
-@keyframes sheen{0%{background-position:100% 0}60%,100%{background-position:-50% 0}}
-#veil .sub{margin:0;color:var(--dim);letter-spacing:.32em;font-size:12px;text-transform:lowercase;padding-left:.32em}
-#veil .sub em{font-style:normal;color:#7fa6ff}
-#rule{display:flex;align-items:center;gap:10px;color:#3b5596;font-size:10px;margin:2px 0}
-#rule::before,#rule::after{content:"";width:72px;height:1px;background:linear-gradient(90deg,transparent,#3b5596)}
-#rule::after{transform:scaleX(-1)}
-#bar{width:min(280px,64vw);height:2px;background:#0e1730;margin:10px auto 0;border-radius:2px;overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a4fae,#9fc0ff);box-shadow:0 0 12px #5d8cff;transition:width .2s linear}
-#msg{margin:0;color:var(--dim);font-size:13px;min-height:1.45em}
-#doors{display:none;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px}
-#doors.on{display:flex;animation:rise .9s ease both}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.door{font:inherit;font-size:15px;letter-spacing:.06em;color:#e3ecff;background:rgba(19,36,71,.55);border:1px solid #2c4a8a;border-radius:24px;padding:11px 26px;min-height:46px;cursor:pointer;
-  transition:background .25s,border-color .25s,box-shadow .25s}
-.door:hover{background:#1a3264;border-color:#5d8cff;box-shadow:0 0 22px rgba(93,140,255,.35)}
-.door.main{background:linear-gradient(180deg,#22458f,#16306a);border-color:#5d8cff;box-shadow:0 0 26px rgba(93,140,255,.3)}
-.door:focus-visible,.ctl:focus-visible{outline:2px solid #8fb0ff;outline-offset:3px}
-#keys{margin:6px 0 0;color:#34497a;font-size:12px;letter-spacing:.04em}
-
-/* ---- chapter caption -------------------------------------------------------- */
-#cap{position:fixed;left:max(22px,env(safe-area-inset-left));top:max(20px,env(safe-area-inset-top));pointer-events:none;z-index:2;
-  opacity:0;transform:translateY(-4px);transition:opacity 1.4s ease,transform 1.4s ease}
-#cap.on{opacity:1;transform:none}
-#cap small{display:block;font-size:10px;letter-spacing:.42em;color:#3f5a96;margin-bottom:4px}
-#cap span{font-size:13px;letter-spacing:.34em;color:#a9c2f5;text-shadow:0 0 12px rgba(93,140,255,.6);text-transform:lowercase}
-
-/* ---- the control rail ------------------------------------------------------ */
-#rail{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:34px max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
-  background:linear-gradient(0deg,rgba(0,0,0,.72),rgba(0,0,0,.38) 55%,transparent);transition:opacity .7s ease,transform .7s ease}
-#rail.gone{opacity:0;transform:translateY(10px);pointer-events:none}
-#track{position:relative;height:22px;cursor:pointer;touch-action:none}
-#track .line{position:absolute;left:0;right:0;top:10px;height:2px;background:rgba(93,140,255,.18);border-radius:2px}
-#track .fill{position:absolute;left:0;top:10px;height:2px;width:0;background:linear-gradient(90deg,#2a4fae,#9fc0ff);box-shadow:0 0 10px #5d8cff;border-radius:2px}
-#track .knob{position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#e8f0ff;box-shadow:0 0 12px #8fb0ff,0 0 3px #fff}
-#track .tick{position:absolute;top:7px;width:1px;height:8px;background:rgba(159,192,255,.45)}
-#track .tick:hover::after,#track .tick.hot::after{content:attr(data-n);position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;letter-spacing:.2em;color:#a9c2f5}
-#track .tick.first::after{left:0;transform:none}
-#row{display:flex;align-items:center;gap:6px;margin-top:4px}
-.ctl{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#bcd0fb;cursor:pointer;transition:background .2s,color .2s}
-.ctl:hover{background:rgba(93,140,255,.14);color:#fff}
-.ctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.ctl svg .f{fill:currentColor;stroke:none}
-.ctl[aria-pressed="true"]{color:#fff;text-shadow:0 0 10px #8fb0ff}
-#now{margin-left:8px;font-size:12px;letter-spacing:.24em;color:#7f9ad6;text-transform:lowercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
-#time{font:12px ui-monospace,Consolas,Menlo,monospace;color:#5a73a8;letter-spacing:.06em}
-#hint{position:fixed;left:0;right:0;top:max(18px,env(safe-area-inset-top));text-align:center;font-size:12px;letter-spacing:.14em;color:#7f9ad6;transition:opacity 1.2s ease;pointer-events:none;z-index:4}
-.gone{opacity:0;pointer-events:none}
-@media (max-width:520px){#now{display:none}#cap{display:none}#time{margin-left:auto}}
-@media (prefers-reduced-motion:reduce){#veil,#hint,#bar i,#rail,#cap{transition:none}#lily,#veil h1{animation:none}}
+#go{margin:0;padding-left:.5em;font-size:12px;letter-spacing:.5em;text-transform:lowercase;opacity:.3;transition:opacity 1s ease}
+#go.ready{opacity:1;animation:pulse 3.4s ease-in-out infinite}
+#go.err{opacity:1;animation:none;padding:0 24px;letter-spacing:.06em;text-transform:none;text-align:center}
+@keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#veil{transition:none}#go.ready{animation:none}}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c" aria-label="Bloom: an ASCII animation of a shark whose tail becomes a blue lily, by Siddharth Nandy" role="img"></canvas></div>
-
-<div id="veil">
-<pre id="lily" aria-hidden="true">          .   <b>*</b>   .
-     .     \  |  /     .
-       \    \ | /    /
-   ~-.  '.   \|/   .'  .-~
-      '-.(  (<b>@</b>)  ).-'
-    .-'  '. /|\ .'  '-.
-   '       / | \       '
-     .    '  |  '    .
-             |
-          \  |  /
-           \ | /
-            \|/
-         ~~~~|~~~~</pre>
-  <h1>Bloom</h1>
-  <p class="sub">a nocturne in <em>blue</em></p>
-  <div id="rule">◇</div>
-  <p class="sub">Siddharth Nandy · 2026</p>
-  <div id="bar"><i></i></div>
-  <p id="msg">Loading</p>
-  <div id="doors">
-    <button class="door main" id="withSound">Enter with sound</button>
-    <button class="door" id="silent">Enter in silence</button>
-  </div>
-  <p id="keys"></p>
-</div>
-
-<div id="cap" aria-live="polite"><small></small><span></span></div>
-
-<div id="rail" class="gone">
-  <div id="track" role="slider" aria-label="Position in the film" aria-valuemin="0" aria-valuemax="50" aria-valuenow="0" tabindex="0">
-    <div class="line"></div><div class="fill"></div><div class="knob"></div>
-  </div>
-  <div id="row">
-    <button class="ctl" id="bPlay" aria-label="Pause"><svg viewBox="0 0 24 24"><rect class="f" x="7" y="5" width="3.2" height="14" rx="1"/><rect class="f" x="13.8" y="5" width="3.2" height="14" rx="1"/></svg></button>
-    <button class="ctl" id="bSound" aria-label="Sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
-    <span id="now"></span>
-    <span id="time">0:00 / 0:50</span>
-    <button class="ctl" id="bFull" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-  </div>
-</div>
-<div id="hint" class="gone"></div>
+<div id="veil" role="button" tabindex="0" aria-label="Begin"><p id="go">loading</p></div>
 
 <script>
 {
 let cv = document.getElementById("c");
 const veil = document.getElementById("veil");
-const bar = document.querySelector("#bar i");
-const msg = document.getElementById("msg");
-const hint = document.getElementById("hint");
-const doors = document.getElementById("doors");
+const go = document.getElementById("go");
 const ARIA = cv.getAttribute("aria-label");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const touchy = window.matchMedia("(hover: none)").matches;
-document.getElementById("keys").textContent = touchy
-  ? "touch the water to make it ripple"
-  : "space pause · m sound · f full screen · ← → seek · 1–9 chapters · move the light with your hand";
-
-// The story, as the film tells it (seconds into the 50-second loop).
-const CHAPTERS = [
-  [0,    "Spark"],
-  [5,    "Stirring"],
-  [8.6,  "The Shark"],
-  [12,   "The Tail Lets Go"],
-  [14.5, "Bud"],
-  [20.5, "Bloom"],
-  [29,   "Burst"],
-  [33.4, "Nocturne"],
-  [46.2, "Moonset"]
-];
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
-const chapterAt = t => { let i = 0; while (i + 1 < CHAPTERS.length && t >= CHAPTERS[i + 1][0]) i++; return i; };
 
 function fail(text) {
   veil.classList.remove("gone");
-  msg.textContent = text;
-  bar.parentNode.style.display = "none";
-  doors.classList.remove("on");
-  const b = document.createElement("button");
-  b.className = "door";
-  b.textContent = "Try again";
-  b.addEventListener("click", () => location.reload(), { once: true });
-  veil.appendChild(b);
+  go.className = "err";
+  go.textContent = text + " Tap to try again.";
+  veil.onclick = () => location.reload();
+}
+
+// ---- full screen: standard and Safari's prefixed version --------------------------
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function enterFull() {                                       // must run inside the tap itself
+  const d = document.documentElement;
+  const req = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (!req || fsElement()) return;
+  try {
+    const p = req.call(d, { navigationUI: "hide" });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+function toggleFull() {
+  if (fsElement()) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    try { const p = exit && exit.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  } else enterFull();
 }
 
 // One film per screen shape (films.json). We play the one nearest the window's shape
@@ -187,44 +77,23 @@ async function loadList() {
     const res = await fetch("films.json", { cache: "no-cache" });
     if (!res.ok) throw new Error();
     list = (await res.json()).films;
-  } catch (e) { throw new Error("The animation could not be loaded. Check your connection and try again."); }
+  } catch (e) { throw new Error("The animation could not be loaded. Check your connection."); }
   const ok = f => f && typeof f.file === "string" && /^bloom-\d+x\d+\.txt$/.test(f.file)
     && Number.isInteger(f.w) && f.w > 0 && Number.isInteger(f.h) && f.h > 0;
-  if (!Array.isArray(list) || !list.length || !list.every(ok)) throw new Error("The animation file is damaged. Try again.");
+  if (!Array.isArray(list) || !list.length || !list.every(ok)) throw new Error("The animation file is damaged.");
   FILMS = list;
 }
 
-async function load(file, showProgress) {
+async function load(file) {
   let res;
-  try { res = await fetch(file); } catch (e) { throw new Error("The animation could not be downloaded. Check your connection and try again."); }
+  try { res = await fetch(file); } catch (e) { throw new Error("The animation could not be downloaded. Check your connection."); }
   if (!res.ok) throw new Error("The animation could not be loaded (" + res.status + ").");
-  const total = Number(res.headers.get("Content-Length")) || 0;
-  const reader = res.body.getReader();
-  const chunks = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    if (!showProgress) continue;
-    const mb = (got / 1e6).toFixed(1);
-    if (total) {
-      bar.style.width = Math.min(100, 100 * got / total) + "%";
-      msg.textContent = "Loading " + mb + " of " + (Math.max(got, total) / 1e6).toFixed(1) + " MB";
-    } else {
-      bar.style.width = Math.min(96, 100 * got / 5e6) + "%";
-      msg.textContent = "Loading " + mb + " MB";
-    }
-  }
-  if (showProgress) msg.textContent = "Preparing";
-  let blob = new Blob(chunks);
-  chunks.length = 0;
+  let blob = await res.blob();
   let head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (head[0] === 0x48 && head[1] === 0x34) {               // "H4": base64 text of the gzip
     const text = (await blob.text()).replace(/\s+/g, "");
     let bin;
-    try { bin = atob(text); } catch (e) { throw new Error("The animation file is damaged. Try again."); }
+    try { bin = atob(text); } catch (e) { throw new Error("The animation file is damaged."); }
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     blob = new Blob([bytes]);
@@ -238,7 +107,7 @@ async function load(file, showProgress) {
     buf = new Uint8Array(await blob.arrayBuffer());
   }
   blob = null;
-  const damaged = new Error("The animation file is damaged. Try again.");
+  const damaged = new Error("The animation file is damaged.");
   if (buf.length < 8 || String.fromCharCode(buf[0], buf[1], buf[2], buf[3]) !== "BLM1") throw damaged;
   const headLen = new DataView(buf.buffer, buf.byteOffset).getUint32(4, true);
   if (8 + headLen > buf.length) throw damaged;
@@ -278,33 +147,12 @@ function makeDecoder({ meta, data, off }) {
   };
 }
 
-// What a frame holds: how bright it is (it drives the light, the pollen and the music),
-// where the horizon lies (the brightest band of sky) and where the moon hangs above it.
-function analyse(S, w, h, q) {
+// How bright a frame is: it sets how strongly the halo glows.
+function brightness(S, w, h, q) {
   const cells = w * h;
   let s = 0;
   for (let i = 2 * cells, e = 5 * cells; i < e; i += 3) s += S[i];   // a third of the foreground samples is plenty
-  let best = -1, hr = 0;
-  for (let y = 0; y < h; y++) {
-    let r = 0;
-    for (let x = 0, o = 7 * cells + y * w; x < w; x++) r += S[o + x];
-    if (r > best) { best = r; hr = y; }
-  }
-  let bx = 0, bv = -1, prev = 0, here = 0;
-  const col = x => { let v = 0; for (let y = 0; y < hr; y++) v += S[3 * cells + y * w + x]; return v; };
-  here = col(0);
-  for (let x = 0; x < w; x++) {
-    const next = x + 1 < w ? col(x + 1) : 0, v = prev + here + next;
-    if (v > bv) { bv = v; bx = x; }
-    prev = here; here = next;
-  }
-  let sw = 0, sx = 0, sy = 0;                               // the heart of the light: where the rays come from
-  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
-    const v = S[3 * cells + i]; if (v < 24) continue;
-    const wt = v * v; sw += wt; sx += wt * x; sy += wt * y;
-  }
-  return { energy: Math.min(1.4, s * q / cells / 255 / 0.22), horizon: (hr + 1) / h, moon: (bx + 0.5) / w,
-           cx: sw ? (sx / sw + 0.5) / w : 0.5, cy: sw ? (sy / sw + 0.5) / h : 0.45 };
+  return Math.min(1.4, s * q / cells / 255 / 0.22);
 }
 
 // ---- the glyph atlas: every character, drawn once at the cell's pixel size ------
@@ -350,9 +198,8 @@ function drawAtlas(glyphs, tw, th, maxTex = 4096) {
 }
 
 // ---- WebGL ----------------------------------------------------------------------
-// Pass 1 draws the ASCII film into an offscreen image. Then the light pass: the bright
-// parts are blurred twice (a tight halo and a wide one), and a final pass lays them
-// back over the film with pollen, petals, the hand's lantern, ripples, a vignette and grain.
+// Pass 1 draws the ASCII film into an offscreen image. Then a soft halo: the bright
+// parts are blurred twice and laid back over the film, faintly, with ripples and a vignette.
 const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
 const VSP = "attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
 const PREC = `
@@ -400,135 +247,34 @@ void main(){
   c+=(texture2D(T,uv+dir*3.2307692308).rgb+texture2D(T,uv-dir*3.2307692308).rgb)*.0702702703;
   gl_FragColor=vec4(c,1.);
 }`;
-const FS_RAYS = PREC + `
-varying vec2 uv;
-uniform sampler2D T;
-uniform vec2 heart;
-void main(){
-  vec2 dir=(uv-heart)*.032,st=uv;vec3 acc=vec3(0.);float wt=1.;
-  for(int i=0;i<18;i++){st-=dir;acc+=texture2D(T,st).rgb*wt;wt*=.9;}
-  gl_FragColor=vec4(acc*.085,1.);
-}`;
 const FS_COMP = PREC + `
 varying vec2 uv;
-uniform sampler2D S,BA,BB,BC,BR;
-uniform vec2 res,mouse;
-uniform float time,energy,petal,flash,intro,lamp,glow,water,horizon,moonx,rays,expo;
-uniform vec2 heart;
+uniform sampler2D S,BA,BB;
+uniform vec2 res;
+uniform float energy,intro,expo;
 uniform vec4 rip0,rip1,rip2,rip3;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+.7));}
 float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
-vec3 rippled(vec4 r,vec2 p,vec2 asp,inout float ring){
-  if(r.w<=0.)return vec3(0.);
+vec2 rippled(vec4 r,vec2 p,vec2 asp,inout float ring){
+  if(r.w<=0.)return vec2(0.);
   vec2 d=(p-r.xy)*asp;float dist=length(d)+1e-4;
   float age=r.z,rad=age*.62,w=.05+age*.07;
   float e=exp(-((dist-rad)*(dist-rad))/(w*w))*r.w*exp(-age*1.05);
   ring+=e;
-  return vec3(d/dist/asp*e*.014*sin((dist-rad)*70.),0.);
-}
-vec3 motes(vec2 p,vec2 asp,float t){
-  vec3 acc=vec3(0.);
-  vec2 par=(mouse-.5)*.04;
-  for(int L=0;L<3;L++){
-    float fl=float(L);
-    float sc=9.+fl*7.;
-    vec2 sp=(p+par*(fl+1.))*asp*sc;
-    sp.y-=t*(.05+fl*.035)*sc*.35;
-    sp.x+=sin(t*.13+fl*2.1+sp.y*.21)*.6;
-    vec2 id=floor(sp),f=fract(sp)-.5;
-    vec2 r=h22(id+fl*31.7);
-    float live=step(r.x,.34+.3*energy);
-    vec2 c=(r-.5)*.62+vec2(sin(t*(.4+r.y)+r.x*6.283),cos(t*(.3+r.x)+r.y*6.283))*.1;
-    float d=length(f-c);
-    float tw=.55+.45*sin(t*(.7+r.y*2.6)+r.x*40.);
-    float size=.028+.03*r.y;
-    float core=smoothstep(size,0.,d);
-    float halo=.0016/(d*d+.002);
-    vec3 tint=mix(vec3(.36,.52,1.),vec3(.82,.9,1.),r.y);
-    acc+=live*tw*(core*.9+halo*.10)*tint*(.32+.22*fl);
-  }
-  return acc;
-}
-vec3 petals(vec2 p,vec2 asp,float t){
-  vec3 acc=vec3(0.);
-  for(int L=0;L<2;L++){
-    float fl=float(L);
-    float sc=4.5+fl*3.5;
-    vec2 sp=p*asp*sc;
-    sp.y+=t*(.07+fl*.05)*sc*.5;
-    sp.x+=sin(t*.35+sp.y*.9+fl)*.35;
-    vec2 id=floor(sp),f=fract(sp)-.5;
-    vec2 r=h22(id+17.3+fl*9.1);
-    if(r.x>.42)continue;
-    vec2 c=(r-.5)*.5;
-    float a=t*(r.y-.5)*2.2+r.x*12.;
-    vec2 d=f-c;d=mat2(cos(a),-sin(a),sin(a),cos(a))*d;
-    float flip=.35+.65*abs(sin(t*(.6+r.y)+r.x*9.));
-    float e=length(vec2(d.x*2.6/flip,d.y*1.15))*8.5;
-    float m=smoothstep(1.,.55,e);
-    float vein=.75+.25*smoothstep(.0,.3,abs(d.x*2.6/flip*7.));
-    vec3 col=mix(vec3(.16,.32,.95),vec3(.72,.84,1.),clamp(.5-d.y*5.,0.,1.));
-    acc+=m*vein*col*(.42+.25*fl);
-  }
-  return acc;
+  return d/dist/asp*e*.014*sin((dist-rad)*70.);
 }
 void main(){
   vec2 asp=vec2(res.x/res.y,1.);
   float ring=0.;
-  vec2 off=(rippled(rip0,uv,asp,ring)+rippled(rip1,uv,asp,ring)+rippled(rip2,uv,asp,ring)+rippled(rip3,uv,asp,ring)).xy;
-  float yd=1.-uv.y,below=0.;
-  if(water>.001&&yd>horizon){                     // the sea: the reflection sways
-    below=water*smoothstep(horizon,horizon+.04,yd);
-    float depth=yd-horizon;
-    off.x+=(sin(yd*res.y*.045-time*1.5)*.0024+sin(yd*res.y*.13+time*2.6)*.0011)*below*(.35+depth*4.);
-    off.y+=sin(uv.x*res.x*.02+time*1.1)*.0006*below;
-  }
-  vec2 q=uv+off;
-  vec2 cc=q-.5;
-  float ca=.0011+.0042*dot(cc,cc);
-  vec3 col;
-  col.r=texture2D(S,q-cc*ca).r;
-  col.g=texture2D(S,q).g;
-  col.b=texture2D(S,q+cc*ca).b;
-  col*=expo;
-  float base=lum(col);
-  vec3 bl=texture2D(BA,q).rgb*.85+texture2D(BB,q).rgb*1.25;
-  col+=bl*glow*(.75+.35*energy);
-  col+=texture2D(BC,q).rgb*vec3(.32,.5,1.)*glow*(.55+.5*energy);
-  if(rays>.001){                                  // light streaming out from the heart of the bloom, or the moon
-    vec3 acc=texture2D(BR,q).rgb;
-    float shimmer=.75+.25*sin(atan(q.y-heart.y,(q.x-heart.x)*asp.x)*9.+time*.6);
-    col+=acc*rays*shimmer*vec3(.55,.72,1.);
-  }
-  vec2 dm=(uv-mouse)*asp;
-  float lm=exp(-dot(dm,dm)*14.)*lamp;
-  col*=1.+lm*1.1;
-  col+=vec3(.05,.09,.24)*lm*.6;
-  float behind=1.-smoothstep(.05,.32,base);
-  vec3 m=motes(uv,asp,time)*(1.+lm*3.);
-  col+=m*behind*(.55+.6*energy)*intro;
-  if(petal>.001) col+=petals(uv,asp,time)*petal*(1.-smoothstep(.1,.55,base)*.7);
-  col+=vec3(.42,.62,1.)*ring*.12;
-  if(below>0.){                                   // a road of glints toward the moon
-    vec2 gp=vec2(uv.x*asp.x*70.,yd*res.y/5.);
-    vec2 gid=floor(gp),gf=fract(gp);
-    float hh=h21(gid*vec2(1.,7.13));
-    float spread=.035+(yd-horizon)*.42;
-    float road=exp(-pow((uv.x-moonx)*asp.x/spread,2.));
-    float tw=pow(max(0.,sin(time*(1.6+hh*4.)+hh*70.)),10.);
-    float dash=smoothstep(.45,.1,abs(gf.y-.5))*smoothstep(.5,.15,abs(gf.x-.5));
-    col+=vec3(.75,.85,1.)*dash*tw*road*step(hh,.55)*below*.9;
-    col+=vec3(.12,.2,.5)*road*below*.06;
-  }
-  col+=vec3(.25,.4,.9)*exp(-pow((yd-horizon)*res.y/5.,2.))*water*.18;
-  col+=vec3(.55,.7,1.)*flash;
+  vec2 q=uv+rippled(rip0,uv,asp,ring)+rippled(rip1,uv,asp,ring)+rippled(rip2,uv,asp,ring)+rippled(rip3,uv,asp,ring);
+  vec3 col=texture2D(S,q).rgb*expo;
+  vec3 halo=texture2D(BA,q).rgb*.85+texture2D(BB,q).rgb*1.25;
+  col+=halo*.3*(.75+.35*energy);                  // a faint halo, nothing more
+  col+=vec3(.42,.62,1.)*ring*.1;
+  vec2 cc=uv-.5;
   float v=length(cc*vec2(asp.x/max(asp.x,1.),1.)*vec2(1.05,1.25));
-  col*=mix(1.,.38,smoothstep(.35,.95,v));
-  vec3 x=max(col-.78,0.);
-  col=min(col,.78)+x/(1.+x*1.8);
-  float n=h21(gl_FragCoord.xy+fract(time*13.1)*vec2(91.7,37.3))-.5;
-  col+=n*(.03-.018*lum(col));
+  col*=mix(1.,.45,smoothstep(.4,.98,v));
+  vec3 x=max(col-.8,0.);
+  col=min(col,.8)+x/(1.+x*1.8);
   gl_FragColor=vec4(clamp(col*intro,0.,1.),1.);
 }`;
 
@@ -585,19 +331,18 @@ function makeGL(meta) {
     gl.uniform1i(P.U.atlas, 4);
     gl.uniform2f(P.U.grid, meta.w, meta.h);
 
-    // ---- the light pass: optional; without it the film is drawn straight to the screen
+    // ---- the halo pass: optional; without it the film is drawn straight to the screen
     let post = null;
     try {
       const PB = program(VSP, FS_BRIGHT, ["T", "px", "thr"]);
       const PL = program(VSP, FS_BLUR, ["T", "dir"]);
-      const PR = program(VSP, FS_RAYS, ["T", "heart"]);
-      const PC = program(VSP, FS_COMP, ["S", "BA", "BB", "BC", "BR", "res", "mouse", "time", "energy", "petal", "flash", "intro", "lamp", "glow", "water", "horizon", "moonx", "rays", "heart", "expo", "rip0", "rip1", "rip2", "rip3"]);
+      const PC = program(VSP, FS_COMP, ["S", "BA", "BB", "res", "energy", "intro", "expo", "rip0", "rip1", "rip2", "rip3"]);
       const target = () => {
         const t = tex(5, gl.LINEAR), f = gl.createFramebuffer();
         made.fbos.push(f);
         return { t, f, w: 0, h: 0 };
       };
-      post = { PB, PL, PR, PC, R: target(), S: target(), A0: target(), A1: target(), B0: target(), B1: target(), C0: target(), C1: target(), ok: false };
+      post = { PB, PL, PC, S: target(), A0: target(), A1: target(), B0: target(), B1: target(), ok: false };
     } catch (e) { post = null; }
 
     const sizeTarget = (T, w, h) => {
@@ -629,13 +374,13 @@ function makeGL(meta) {
       }
     };
     const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
-    let lastMix = -1, lastHeart = [-1, -1], raysDue = false;
+    let lastMix = -1;
     return {
       needsAtlas: true,
       fancy: !!post,
       maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE),
       maxDim: Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), dims[0], dims[1]),
-      maxPix: post ? 6.5e6 : 9e6,                            // the light pass costs a little more per pixel
+      maxPix: post ? 6.5e6 : 9e6,
       atlas(at) {
         gl.useProgram(P.prog);
         gl.activeTexture(gl.TEXTURE4);
@@ -659,7 +404,7 @@ function makeGL(meta) {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, meta.w, meta.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba[i]);
         }
         lastMix = -1;
-        return analyse(SA, meta.w, meta.h, q);
+        return brightness(SA, meta.w, meta.h, q);
       },
       resized() {
         lastMix = -1;
@@ -667,19 +412,13 @@ function makeGL(meta) {
         const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
         const qa = [Math.max(1, Math.round(W / 4)), Math.max(1, Math.round(H / 4))];
         const qb = [Math.max(1, Math.round(W / 10)), Math.max(1, Math.round(H / 10))];
-        const qc = [Math.max(1, Math.round(W / 6)), Math.max(1, Math.round(H / 12))];
         post.ok = sizeTarget(post.S, W, H) && sizeTarget(post.A0, ...qa) && sizeTarget(post.A1, ...qa)
-               && sizeTarget(post.B0, ...qb) && sizeTarget(post.B1, ...qb)
-               && sizeTarget(post.C0, ...qc) && sizeTarget(post.C1, ...qc) && sizeTarget(post.R, ...qa);
+               && sizeTarget(post.B0, ...qb) && sizeTarget(post.B1, ...qb);
         if (!post.ok) this.fancy = false;
       },
       draw(mixf, fx) {
         const usePost = post && post.ok;
-        const sceneChanged = Math.abs(mixf - lastMix) > 1e-4;
-        if (usePost && fx.rays > 0.001 && (sceneChanged || Math.abs(fx.cx - lastHeart[0]) + Math.abs(fx.cy - lastHeart[1]) > 1e-4)) {
-          raysDue = true;
-        }
-        if (sceneChanged || !usePost) {
+        if (Math.abs(mixf - lastMix) > 1e-4 || !usePost) {
           gl.useProgram(P.prog);
           for (let i = 0; i < 4; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, data[i]); }
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
@@ -688,8 +427,7 @@ function makeGL(meta) {
           tri();
           lastMix = mixf;
           if (!usePost) return;
-          // the halos: bright parts at a quarter size, blurred; then a tenth, blurred wider
-          const { PB, PL } = post;
+          const { PB, PL } = post;                           // bright parts at a quarter size, blurred; then a tenth, wider
           gl.useProgram(PB.prog); gl.uniform1i(PB.U.T, 5);
           bindTex(5, post.S); gl.uniform2f(PB.U.px, 1 / post.S.w, 1 / post.S.h); gl.uniform1f(PB.U.thr, fx.thr);
           into(post.A0); tri();
@@ -702,30 +440,14 @@ function makeGL(meta) {
           gl.useProgram(PL.prog);
           blur(post.B0, post.B1, 1, 0); blur(post.B1, post.B0, 0, 1);
           blur(post.B0, post.B1, 2.2, 0); blur(post.B1, post.B0, 0, 2.2);
-          // the anamorphic streak: only the brightest light, smeared sideways like a cinema lens
-          gl.useProgram(PB.prog);
-          bindTex(5, post.A0); gl.uniform2f(PB.U.px, 0.5 / post.A0.w, 0.5 / post.A0.h); gl.uniform1f(PB.U.thr, 0.42);
-          into(post.C0); tri();
-          gl.useProgram(PL.prog);
-          blur(post.C0, post.C1, 2, 0); blur(post.C1, post.C0, 5, 0); blur(post.C0, post.C1, 11, 0); blur(post.C1, post.C0, 22, 0);
-        }
-        if (usePost && raysDue) {                            // light streaming from the heart, at a quarter size
-          gl.useProgram(post.PR.prog); gl.uniform1i(post.PR.U.T, 5);
-          bindTex(5, post.A0); gl.uniform2f(post.PR.U.heart, fx.cx, 1 - fx.cy);
-          into(post.R); tri();
-          lastHeart = [fx.cx, fx.cy]; raysDue = false;
         }
         if (!usePost) return;
         const { PC } = post, U = PC.U;
         gl.useProgram(PC.prog);
-        bindTex(5, post.S); bindTex(6, post.A0); bindTex(7, post.B0); bindTex(4, post.C0); bindTex(3, post.R);
-        gl.uniform1i(U.S, 5); gl.uniform1i(U.BA, 6); gl.uniform1i(U.BB, 7); gl.uniform1i(U.BC, 4); gl.uniform1i(U.BR, 3);
+        bindTex(5, post.S); bindTex(6, post.A0); bindTex(7, post.B0);
+        gl.uniform1i(U.S, 5); gl.uniform1i(U.BA, 6); gl.uniform1i(U.BB, 7);
         gl.uniform2f(U.res, gl.drawingBufferWidth, gl.drawingBufferHeight);
-        gl.uniform2f(U.mouse, fx.mx, 1 - fx.my);
-        gl.uniform1f(U.time, fx.time); gl.uniform1f(U.energy, fx.energy); gl.uniform1f(U.petal, fx.petal);
-        gl.uniform1f(U.flash, fx.flash); gl.uniform1f(U.intro, fx.intro); gl.uniform1f(U.lamp, fx.lamp); gl.uniform1f(U.glow, fx.glow);
-        gl.uniform1f(U.water, fx.water); gl.uniform1f(U.horizon, fx.horizon); gl.uniform1f(U.moonx, fx.moonx);
-        gl.uniform1f(U.rays, fx.rays); gl.uniform1f(U.expo, fx.expo); gl.uniform2f(U.heart, fx.cx, 1 - fx.cy);
+        gl.uniform1f(U.energy, fx.energy); gl.uniform1f(U.intro, fx.intro); gl.uniform1f(U.expo, fx.expo);
         for (let i = 0; i < 4; i++) {
           const r = fx.ripples[i];
           gl.uniform4f(U["rip" + i], r ? r.x : 0, r ? 1 - r.y : 0, r ? r.age : 0, r ? r.s : 0);
@@ -749,10 +471,10 @@ function make2D(meta) {
   let S = null;
   return {
     needsAtlas: false, fancy: false,
-    maxTex: 4096, maxDim: 8192, maxPix: 3e6,                 // drawing cell by cell: keep it modest
+    maxTex: 4096, maxDim: 8192, maxPix: 3e6,
     atlas() {},
     resized() {},
-    frames(SA) { S = SA; return analyse(SA, meta.w, meta.h, q); },
+    frames(SA) { S = SA; return brightness(SA, meta.w, meta.h, q); },
     draw() {
       if (!S) return;
       const cw = cv.width / meta.w, ch = cv.height / meta.h;
@@ -768,150 +490,235 @@ function make2D(meta) {
           x.fillText(g, cx + cw / 2, cy + ch / 2);
         }
       }
-      S = null;                                              // drawn: nothing to do until the next frame
+      S = null;
     },
     dispose() {}
   };
 }
 
-// ---- the score: a generative nocturne that follows the film -----------------------
-// Glassy pads glide between chords chapter by chapter, a celesta scatters notes as the
-// light grows, and the burst gets its own swell. Nothing is recorded: it is played live.
-function makeScore() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  const ctx = new AC();
+// ---- the score ------------------------------------------------------------------
+// A lo-fi jazz nocturne, composed for this film and rendered once into a 50-second
+// loop that plays in step with the picture: 18 bars of 4/4 at 86.4 bpm.
+//   0-11 s   spark and shark:   ethereal - airy chords and soft Rhodes, no beat
+//  11-22 s   petals and bud:    surreal  - the tape warps, chords swell backwards
+//  22-28 s   the lily opens:    the beat and the bass come in
+//  28-39 s   through the lily to the moon: the peak - full groove and a flute line
+//  39-50 s   the moon, then the collapse: it settles and thins back to air
+const LOOP_S = 50, BAR = LOOP_S / 18, BEAT = BAR / 4;
+function renderScore() {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC) return Promise.resolve(null);
+  const sr = 24000, TAIL = 5;
+  const c = new OAC(2, Math.ceil((LOOP_S + TAIL) * sr), sr);
+  let seed = 20261209;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  const master = ctx.createGain(); master.gain.value = 0;
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4;
-  master.connect(comp); comp.connect(ctx.destination);
-  // a long, soft hall made from shaped noise
-  const verb = ctx.createConvolver();
-  const len = Math.floor(ctx.sampleRate * 5.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = ir.getChannelData(ch);
-    for (let i = 0; i < len; i++) { const t = i / len; d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (t < 0.01 ? t * 100 : 1); }
-  }
+  const at = (bar, beat = 0) => bar * BAR + beat * BEAT;
+  const s16 = k => Math.floor(k / 2) * 0.5 + (k % 2) * 0.29;   // swung sixteenths, in beats
+  const human = () => (rnd() - 0.5) * 0.016;
+  const ramp = (param, pts) => { param.setValueAtTime(pts[0][1], 0); for (const [t, v] of pts.slice(1)) param.linearRampToValueAtTime(v, t); };
+
+  // the room, the tape and the record
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
+  comp.connect(c.destination);
+  const tape = c.createWaveShaper();
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(1.6 * x) / Math.tanh(1.6); }
+  tape.curve = curve; tape.connect(comp);
+  const tone = c.createBiquadFilter(); tone.type = "lowpass"; tone.Q.value = 0.5; tone.connect(tape);
+  ramp(tone.frequency, [[0, 900], [10, 1100], [11.1, 1500], [21.5, 1900], [22.2, 2800], [26.5, 4200], [27.8, 9500],
+                        [38.9, 9000], [41, 5500], [44.4, 4200], [47.5, 1400], [50, 900], [55, 900]]);
+  const verb = c.createConvolver();
+  const irLen = Math.floor(sr * 2.6), ir = c.createBuffer(2, irLen, sr);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < irLen; i++) { const t = i / irLen; d[i] = (rnd() * 2 - 1) * Math.pow(1 - t, 2.8) * Math.min(1, i / 400); } }
   verb.buffer = ir;
-  const wet = ctx.createGain(); wet.gain.value = 0.62;
-  const dry = ctx.createGain(); dry.gain.value = 0.55;
-  verb.connect(wet); wet.connect(master); dry.connect(master);
-  const send = node => { node.connect(dry); node.connect(verb); };
-  const pan = v => { if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = v; return p; } return ctx.createGain(); };
+  const verbOut = c.createGain(); verbOut.gain.value = 0.5; verb.connect(verbOut); verbOut.connect(tone);
+  const bus = (level, send) => { const g = c.createGain(); g.gain.value = level; g.connect(tone); const s = c.createGain(); s.gain.value = send; g.connect(s); s.connect(verb); return g; };
+  const noise = c.createBuffer(1, sr * 2, sr);
+  { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
+  const noiseAt = (t, dur) => { const n = c.createBufferSource(); n.buffer = noise; n.loop = true; n.start(t, rnd() * 1.5); n.stop(t + dur); return n; };
 
-  // chords per chapter: [bass, four upper voices], all in a moonlit D major / B minor
-  const CHORDS = [
-    [38, [62, 66, 69, 76]],   // Spark: Dmaj9 colours
-    [35, [62, 66, 69, 73]],   // Stirring: Bm9
-    [40, [59, 62, 66, 67]],   // The Shark: Em9, low and close
-    [36, [59, 64, 66, 71]],   // The Tail Lets Go: Cmaj7#11, the turn
-    [43, [62, 66, 69, 71]],   // Bud: Gmaj9
-    [43, [66, 69, 71, 74]],   // Bloom: Gmaj9 opened up
-    [45, [69, 73, 76, 81]],   // Burst: A, bright and wide
-    [38, [66, 69, 73, 76]],   // Nocturne: Dmaj9 home
-    [35, [62, 66, 69, 73]]    // Moonset: Bm9, fading back to the spark
-  ];
-  const SCALE = [62, 64, 66, 69, 71, 73, 74, 76, 78, 81, 83, 85, 86, 88];   // D major pentatonic plus colour
+  // the tape warble: strong in the surreal bud, a breath elsewhere
+  const lfo = c.createOscillator(); lfo.frequency.value = 0.31;
+  const wob = c.createGain(); lfo.connect(wob); lfo.start(0);
+  ramp(wob.gain, [[0, 4], [10.5, 4], [12.5, 22], [21, 26], [23, 6], [27.8, 0], [44, 0], [48, 5], [55, 4]]);
+  const warble = o => wob.connect(o.detune);
 
-  // the pad: four voices, each two detuned saws and a triangle through a breathing filter
-  const padFilter = ctx.createBiquadFilter();
-  padFilter.type = "lowpass"; padFilter.frequency.value = 700; padFilter.Q.value = 0.6;
-  const padGain = ctx.createGain(); padGain.gain.value = 0.0;
-  padFilter.connect(padGain); send(padGain);
-  const lfo = ctx.createOscillator(), lfoAmt = ctx.createGain();
-  lfo.frequency.value = 0.07; lfoAmt.gain.value = 180; lfo.connect(lfoAmt); lfoAmt.connect(padFilter.frequency); lfo.start();
-  const voices = [0, 1, 2, 3].map(i => {
-    const g = ctx.createGain(); g.gain.value = 0.085;
-    const p = pan([-0.55, -0.18, 0.2, 0.55][i]);
-    g.connect(p); p.connect(padFilter);
-    const oscs = [-7, 7, 0].map((det, k) => {
-      const o = ctx.createOscillator();
-      o.type = k === 2 ? "triangle" : "sawtooth";
-      o.detune.value = det + (Math.random() * 4 - 2);
-      const og = ctx.createGain(); og.gain.value = k === 2 ? 0.9 : 0.32;
-      o.connect(og); og.connect(g); o.start();
-      return o;
-    });
-    return { oscs };
-  });
-  const bass = ctx.createOscillator(); bass.type = "sine";
-  const bassGain = ctx.createGain(); bassGain.gain.value = 0.0;
-  bass.connect(bassGain); bassGain.connect(dry); bassGain.connect(verb); bass.start();
+  // the voices
+  const padBus = bus(0, 0.9);
+  ramp(padBus.gain, [[0, 0.9], [11, 0.9], [21.5, 0.8], [24, 0.45], [28, 0.3], [38.9, 0.35], [42, 0.55], [46, 0.9], [55, 0.9]]);
+  const keysBus = bus(0.9, 0.45), bassBus = bus(0.9, 0.05), leadBus = bus(0.55, 0.55), drumBus = bus(0, 0.12);
+  ramp(drumBus.gain, [[0, 0], [22.2, 0], [22.21, 0.55], [25, 0.8], [27.8, 1], [38.9, 1], [39, 0.85], [44.4, 0.85], [46, 0.45], [47.2, 0], [55, 0]]);
+  const drumLp = c.createBiquadFilter(); drumLp.type = "lowpass"; drumLp.frequency.value = 6500; drumLp.connect(drumBus);
+  const echo = c.createDelay(2); echo.delayTime.value = BEAT * 0.75;
+  const fb = c.createGain(); fb.gain.value = 0.32; const echoLp = c.createBiquadFilter(); echoLp.frequency.value = 2400;
+  echo.connect(echoLp); echoLp.connect(fb); fb.connect(echo); echoLp.connect(leadBus);
 
-  function setChord(i, glide) {
-    const [b, up] = CHORDS[i], now = ctx.currentTime;
-    voices.forEach((v, k) => v.oscs.forEach(o => o.frequency.setTargetAtTime(mtof(up[k]), now, glide)));
-    bass.frequency.setTargetAtTime(mtof(b), now, glide);
+  function rhodes(t, m, v, dur, pan = 0) {
+    t = Math.max(0, t);
+    const f = mtof(m);
+    const car = c.createOscillator(); car.frequency.value = f;
+    const mod = c.createOscillator(); mod.frequency.value = f;
+    const idx = c.createGain(); idx.gain.setValueAtTime(f * (0.5 + 1.4 * v), t); idx.gain.setTargetAtTime(f * 0.08, t, 0.3);
+    mod.connect(idx); idx.connect(car.frequency);
+    const tine = c.createOscillator(); tine.frequency.value = f * 7.03;
+    const tg = c.createGain(); tg.gain.setValueAtTime(0.025 * v, t); tg.gain.setTargetAtTime(0, t, 0.03);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2 * v, t + 0.004);
+    g.gain.setTargetAtTime(0.07 * v, t + 0.004, 0.55); g.gain.setTargetAtTime(0, t + dur, 0.16);
+    const p = c.createStereoPanner ? c.createStereoPanner() : null;
+    car.connect(g); tine.connect(tg); tg.connect(g);
+    if (p) { p.pan.value = pan; g.connect(p); p.connect(keysBus); } else g.connect(keysBus);
+    warble(car); warble(mod);
+    const end = t + dur + 1.2;
+    for (const o of [car, mod, tine]) { o.start(t); o.stop(end); }
+  }
+  function airPad(t, m, v, dur, backwards) {
+    t = Math.max(0, t);
+    const g = c.createGain();
+    if (backwards) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur - 0.03); g.gain.linearRampToValueAtTime(0, t + dur); }
+    else { g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(v, t, 0.9); g.gain.setTargetAtTime(0, t + dur, 1.0); }
+    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = backwards ? 1800 : 1100;
+    lp.connect(g); g.connect(padBus);
+    const end = t + dur + (backwards ? 0.05 : 5);
+    for (const det of [-9, 8]) {
+      const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = mtof(m); o.detune.value = det;
+      o.connect(lp); warble(o); o.start(t); o.stop(end);
+    }
+  }
+  function bass(t, m, v, dur) {
+    t = Math.max(0, t);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.34 * v, t + 0.012);
+    g.gain.setTargetAtTime(0.24 * v, t + 0.012, 0.35); g.gain.setTargetAtTime(0, t + dur, 0.05);
+    const lp = c.createBiquadFilter(); lp.frequency.value = 520; lp.connect(g); g.connect(bassBus);
+    const o1 = c.createOscillator(); o1.frequency.value = mtof(m);
+    const o2 = c.createOscillator(); o2.type = "triangle"; o2.frequency.value = mtof(m);
+    const o2g = c.createGain(); o2g.gain.value = 0.35; o2.connect(o2g); o2g.connect(lp); o1.connect(lp);
+    for (const o of [o1, o2]) { o.start(t); o.stop(t + dur + 0.4); }
+  }
+  function flute(t, m, dur, v = 1) {
+    t = Math.max(0, t);
+    const f = mtof(m);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.15 * v, t + 0.07);
+    g.gain.setTargetAtTime(0.12 * v, t + 0.07, 0.4); g.gain.setTargetAtTime(0, t + dur, 0.09);
+    g.connect(leadBus); g.connect(echo);
+    const o = c.createOscillator(); o.frequency.value = f;
+    const h = c.createOscillator(); h.frequency.value = 2 * f; const hg = c.createGain(); hg.gain.value = 0.1; h.connect(hg); hg.connect(g);
+    const vib = c.createOscillator(); vib.frequency.value = 5.1;
+    const vd = c.createGain(); vd.gain.setValueAtTime(0, t); vd.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(0.5, dur));
+    vib.connect(vd); vd.connect(o.frequency); vd.connect(h.frequency);
+    o.connect(g);
+    const br = noiseAt(t, dur + 0.3), bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2 * f; bp.Q.value = 3;
+    const bg = c.createGain(); bg.gain.setValueAtTime(0.25 * v, t); bg.gain.setTargetAtTime(0.06 * v, t + 0.05, 0.12); bg.gain.setTargetAtTime(0, t + dur, 0.08);
+    br.connect(bp); bp.connect(bg); bg.connect(g);
+    for (const x of [o, h, vib]) { x.start(t); x.stop(t + dur + 0.4); }
+  }
+  function kick(t, v) {
+    t = Math.max(0, t);
+    const o = c.createOscillator(); o.frequency.setValueAtTime(118, t); o.frequency.exponentialRampToValueAtTime(43, t + 0.11);
+    const g = c.createGain(); g.gain.setValueAtTime(0.95 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    o.connect(g); g.connect(drumLp); o.start(t); o.stop(t + 0.45);
+  }
+  function snare(t, v) {
+    t = Math.max(0, t);
+    const n = noiseAt(t, 0.25), bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1900; bp.Q.value = 0.8;
+    const g = c.createGain(); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    n.connect(bp); bp.connect(g); g.connect(drumLp);
+    const o = c.createOscillator(); o.type = "triangle"; o.frequency.value = 182;
+    const og = c.createGain(); og.gain.setValueAtTime(0.28 * v, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    o.connect(og); og.connect(drumLp); o.start(t); o.stop(t + 0.12);
+  }
+  function rim(t, v) {
+    t = Math.max(0, t);
+    const n = noiseAt(t, 0.06), bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2600; bp.Q.value = 5;
+    const g = c.createGain(); g.gain.setValueAtTime(0.5 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    n.connect(bp); bp.connect(g); g.connect(drumLp);
+  }
+  function hat(t, v, open) {
+    t = Math.max(0, t);
+    const n = noiseAt(t, open ? 0.35 : 0.08), hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7200;
+    const g = c.createGain(); g.gain.setValueAtTime(0.13 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + (open ? 0.3 : 0.045));
+    n.connect(hp); hp.connect(g); g.connect(drumLp);
   }
 
-  function bell(m, when, vel, panv) {
-    const t = when || ctx.currentTime, f = mtof(m);
-    const out = ctx.createGain(); out.gain.value = 0;
-    const p = pan(panv == null ? Math.random() * 1.4 - 0.7 : panv);
-    out.connect(p); send(p);
-    [[1, 1, 2.6], [2.0, 0.28, 1.2], [3.01, 0.12, 0.6], [4.16, 0.05, 0.35]].forEach(([r, a, dec]) => {
-      const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f * r;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(a * vel, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dec * (1.2 - (m - 60) / 80));
-      o.connect(g); g.connect(out); o.start(t); o.stop(t + 3.2);
-    });
-    out.gain.setValueAtTime(0.16, t);
-  }
+  // the harmony: [bass note, Rhodes voicing], one chord a bar
+  const Dmaj9 = [38, [54, 57, 61, 64]], Bm9 = [35, [57, 61, 62, 66]], Gmaj9 = [43, [54, 57, 59, 62]],
+        A13sus = [45, [55, 59, 62, 66]], Gmaj7s11 = [43, [54, 57, 61, 62]], Fsm11 = [42, [52, 57, 59, 61]],
+        Fmaj7s11 = [41, [52, 57, 59, 60]], E7sus9 = [40, [50, 54, 57, 59]], Em9 = [40, [50, 55, 59, 66]],
+        A13 = [45, [55, 59, 61, 66]], Fsm7 = [42, [52, 57, 61, 64]];
+  const SONG = [Dmaj9, Bm9, Gmaj9, A13sus, Gmaj7s11, Fsm11, Fmaj7s11, E7sus9, Gmaj9, A13,
+                Dmaj9, Bm9, Em9, A13, Fsm7, Bm9, Gmaj9, A13sus];
 
-  const noiseBuf = (() => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })();
-  function swell() {                                         // the burst: a rising breath of air and a cascade
-    const t = ctx.currentTime;
-    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.4;
-    bp.frequency.setValueAtTime(220, t); bp.frequency.exponentialRampToValueAtTime(5200, t + 2.4); bp.frequency.exponentialRampToValueAtTime(900, t + 6);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 2.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 7);
-    n.connect(bp); bp.connect(g); send(g); n.start(t); n.stop(t + 7.2);
-    for (let i = 0; i < 14; i++) bell(SCALE[Math.min(SCALE.length - 1, i)], t + 1.6 + i * 0.075, 0.55 - i * 0.02, -0.8 + i * 0.12);
-  }
-
-  let on = false, chapter = -1, lastPos = 0, nextBell = 0;
-  return {
-    ctx,
-    get on() { return on; },
-    async setOn(v) {
-      on = v;
-      if (v && ctx.state !== "running") { try { await ctx.resume(); } catch (e) {} }
-      const t = ctx.currentTime;
-      master.gain.cancelScheduledValues(t);
-      master.gain.setTargetAtTime(v ? 0.9 : 0, t, v ? 0.8 : 0.25);
-    },
-    pause(paused) {
-      const t = ctx.currentTime;
-      padGain.gain.setTargetAtTime(paused ? 0.25 : 1, t, 0.6);
-    },
-    update(pos, energy, playing) {
-      if (!on || ctx.state !== "running") { lastPos = pos; return; }
-      const i = chapterAt(pos);
-      if (i !== chapter) { setChord(i, chapter < 0 ? 0.01 : 1.1); chapter = i; }
-      const t = ctx.currentTime, e = Math.min(1.2, energy);
-      // the pad breathes with the light; the moon sits quietly
-      padFilter.frequency.setTargetAtTime(520 + e * 2300, t, 0.5);
-      padGain.gain.setTargetAtTime(playing ? (0.6 + 0.5 * Math.min(1, e)) * (pos > 47.5 ? Math.max(0.15, (50 - pos) / 2.5) : 1) : 0.25, t, 0.8);
-      bassGain.gain.setTargetAtTime(playing ? 0.12 + 0.1 * Math.min(1, e) : 0.03, t, 0.8);
-      if (playing) {
-        const wrapped = pos < lastPos - 1;
-        if (!wrapped && lastPos < 29.4 && pos >= 29.4) swell();
-        if (wrapped || (lastPos > pos && pos < 0.5)) bell(74, 0, 0.6, 0);   // a single note as the spark returns
-        if (lastPos < 8.6 && pos >= 8.6) { bell(50, 0, 0.7, -0.2); bell(57, ctx.currentTime + 0.12, 0.4, 0.2); }
-        if (t > nextBell) {                                  // the celesta: denser as the lily opens
-          const rate = 0.35 + 3.2 * Math.min(1, e) * (pos > 33 && pos < 46 ? 0.45 : 1);
-          nextBell = t + (0.18 + Math.random() * 1.2) / rate;
-          const pool = CHORDS[i][1].concat(SCALE.slice(4 + Math.floor(Math.random() * 6), 10 + Math.floor(Math.random() * 4)));
-          bell(pool[Math.floor(Math.random() * pool.length)] + (Math.random() < 0.3 ? 12 : 0), 0, 0.25 + 0.35 * Math.random() * Math.min(1, e + 0.2));
-        }
+  SONG.forEach(([root, voicing], b) => {
+    const t0 = at(b), next = SONG[(b + 1) % SONG.length][0];
+    if (b < 4 || b >= 16) {                                  // ethereal: a slow rolled chord, air behind it
+      voicing.forEach((m, i) => rhodes(t0 + 0.09 * i + human(), m, 0.34, BAR * 0.9, -0.4 + 0.27 * i));
+      if (b < 4) rhodes(at(b, 2.5) + human(), voicing[3] + 12, 0.2, BEAT * 1.5, 0.3);
+      voicing.forEach(m => airPad(t0, m + 12, 0.03, BAR));
+    } else if (b < 8) {                                      // surreal: chords breathe in backwards
+      voicing.forEach((m, i) => rhodes(t0 + 0.13 * i + human(), m, 0.28, BAR * 0.8, -0.5 + 0.33 * i));
+      voicing.forEach(m => airPad(t0, m + 12, 0.045, BAR, true));
+      airPad(t0, voicing[3] + 24, 0.012, BAR);
+    } else {                                                  // the groove: comping on the swung offbeats
+      const hits = b < 10 ? [[0, 1.4], [s16(10), 0.6]] : [[0, 0.9], [s16(6), 0.5], [s16(11), 0.9]];
+      for (const [beat, len] of hits) voicing.forEach((m, i) => rhodes(at(b, beat) + 0.012 * i + human(), m, 0.5 + 0.12 * rnd(), BEAT * len, -0.3 + 0.2 * i));
+      voicing.forEach(m => airPad(t0, m + 12, 0.02, BAR));
+      bass(t0 + human(), root, 1, BEAT * 1.6);
+      bass(at(b, s16(10)) + human(), root + 7, 0.8, BEAT * 0.8);
+      bass(at(b, s16(14)) + human(), next - 1 + (next > root ? 0 : 2), 0.7, BEAT * 0.4);
+      if (b === 8) { kick(t0, 0.7); rim(at(b, 1), 0.6); kick(at(b, s16(10)), 0.6); rim(at(b, 3), 0.6); }
+      else if (b === 9) { [0, 7, 10].forEach(k => kick(at(b, s16(k)) + human(), 0.85)); snare(at(b, 1), 0.7); snare(at(b, 3), 0.75);
+                          for (let k = 0; k < 16; k += 2) hat(at(b, s16(k)) + human(), k % 4 ? 0.5 : 0.8); }
+      else {
+        [0, 7, 10].forEach(k => kick(at(b, s16(k)) + human(), 0.95));
+        snare(at(b, 1) + human(), 0.9); snare(at(b, 3) + human(), 0.95);
+        if (b % 2) snare(at(b, s16(15)), 0.18);
+        for (let k = 0; k < 16; k += 2) hat(at(b, s16(k)) + human(), k % 4 ? 0.55 : 0.9, b < 14 && k === 14);
+        if (b < 14) hat(at(b, s16(13)), 0.3);
       }
-      lastPos = pos;
-    },
-    chime() { if (on && ctx.state === "running") bell(SCALE[Math.floor(Math.random() * SCALE.length)] + 12, 0, 0.45); }
-  };
+    }
+  });
+  // the flute: in as we pass through the lily, singing up to the moon
+  const LINE = [
+    [10, 0.5, 76, 0.5], [10, 1, 78, 1.5], [10, 2.75, 81, 0.75], [10, 3.5, 78, 0.5],
+    [11, 0, 76, 1.5], [11, 2, 74, 0.5], [11, 2.5, 73, 0.5], [11, 3, 71, 1],
+    [12, 0.5, 74, 0.5], [12, 1, 78, 0.75], [12, 1.75, 79, 0.75], [12, 2.5, 78, 0.5], [12, 3, 74, 1],
+    [13, 0, 73, 1], [13, 1, 76, 0.5], [13, 1.5, 78, 0.5], [13, 2, 81, 2],
+    [14, 0.5, 85, 1], [14, 1.5, 83, 0.5], [14, 2, 81, 1], [14, 3, 78, 1],
+    [15, 0, 76, 1.5], [15, 2, 78, 0.5], [15, 2.5, 76, 0.5], [15, 3, 74, 3]
+  ];
+  for (const [b, beat, m, len] of LINE) flute(at(b, beat) + human(), m, BEAT * len * 0.95);
+  // passing through the lily: a rising breath that lands on the first bar of the peak
+  { const t = at(9), T = at(10), n = noiseAt(t, T - t + 0.1), bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(350, t); bp.frequency.exponentialRampToValueAtTime(6500, T);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.1, T - 0.02); g.gain.linearRampToValueAtTime(0, T);
+    n.connect(bp); bp.connect(g); g.connect(tone);
+    const cr = noiseAt(T, 2.2), hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 5000;
+    const cg = c.createGain(); cg.gain.setValueAtTime(0.09, T); cg.gain.exponentialRampToValueAtTime(0.001, T + 2);
+    cr.connect(hp); hp.connect(cg); cg.connect(padBus); }
+  // the record itself: a soft hiss and the odd crackle, all the way through
+  { const n = noiseAt(0, LOOP_S + TAIL), bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 3200; bp.Q.value = 0.4;
+    const g = c.createGain(); g.gain.value = 0.007; n.connect(bp); bp.connect(g); g.connect(comp);
+    const click = c.createBuffer(1, 48, sr); { const d = click.getChannelData(0); for (let i = 0; i < 48; i++) d[i] = (rnd() * 2 - 1) * Math.exp(-i / 6); }
+    for (let i = 0; i < LOOP_S * 4; i++) {
+      const s = c.createBufferSource(); s.buffer = click; const cg = c.createGain(); cg.gain.value = 0.02 + 0.08 * rnd() * rnd();
+      s.connect(cg); cg.connect(comp); s.start(rnd() * LOOP_S);
+    } }
+
+  return c.startRendering().then(r => {
+    const L = Math.round(LOOP_S * sr), out = [];
+    let peak = 1e-6;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = r.getChannelData(ch), o = new Float32Array(L);
+      o.set(d.subarray(0, L));
+      for (let i = L; i < d.length; i++) o[i - L] += d[i];   // fold the tail onto the start: a seamless loop
+      for (let i = 0; i < L; i++) peak = Math.max(peak, Math.abs(o[i]));
+      out.push(o);
+    }
+    const k = 0.85 / peak;
+    for (const o of out) for (let i = 0; i < o.length; i++) o[i] *= k;
+    return { sr, data: out };
+  });
 }
 
 function freshCanvas() {                                     // a canvas tied to WebGL can never draw 2D
@@ -922,57 +729,64 @@ function freshCanvas() {                                     // a canvas tied to
   bindCanvas();
 }
 
-let onTap = () => {}, onMove = () => {};
+let onTap = () => {}, onLost = () => {}, onRestored = () => {};
 function bindCanvas() {
   cv.addEventListener("pointerdown", e => onTap(e));
-  cv.addEventListener("pointermove", e => onMove(e));
-  cv.addEventListener("dblclick", e => { e.preventDefault(); toggleFull(); });
   cv.addEventListener("webglcontextlost", e => { e.preventDefault(); onLost(); });
   cv.addEventListener("webglcontextrestored", () => onRestored());
 }
-let onLost = () => {}, onRestored = () => {};
 bindCanvas();
-
-async function toggleFull() {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
-  } catch (e) { say("Full screen is not available here", 1600); }
-}
-function say(text, ms) {
-  hint.textContent = text;
-  hint.classList.remove("gone");
-  clearTimeout(say.t);
-  say.t = setTimeout(() => hint.classList.add("gone"), ms);
-}
 
 function start(film) {
   let cur = null, view = null, dec = null, size = "", switching = false, retryAt = 0;
-  const cache = new Map([[film.file, film]]);                // the last two films, so going back is instant
+  const cache = new Map([[film.file, film]]);
   const getFilm = async file => {
     if (cache.has(file)) return cache.get(file);
-    const f = await load(file, false);
+    const f = await load(file);
     const entry = filmNamed(file);
-    if (entry) { entry.w = f.meta.w; entry.h = f.meta.h; }   // trust the film itself over the list
+    if (entry) { entry.w = f.meta.w; entry.h = f.meta.h; }
     cache.set(file, f);
     while (cache.size > 2) cache.delete(cache.keys().next().value);
     return f;
   };
   let shown = NaN, pos = 0, last = performance.now(), playing = false, dirty = true, lost = false, started = false;
-  let energy = 0, energyS = 0, horizon = 0.64, moonx = 0.5, heartX = 0.5, heartY = 0.45, quality = 1, slow = 0, frames = 0;
-  const fx = { expo: 1, thr: 0.16, time: 0, energy: 0, water: 0, rays: 0, cx: 0.5, cy: 0.45, horizon: 0.64, moonx: 0.5, petal: 0, flash: 0, intro: 0, lamp: 0, glow: 1, mx: 0.5, my: 0.5, ripples: [] };
-  let lampTarget = 0, lastMoveAt = 0, mxT = 0.5, myT = 0.5;
-  let score = null;
+  let energy = 0, energyS = 0, quality = 1, slow = 0, frames = 0;
+  const fx = { expo: 1, thr: 0.16, energy: 0, intro: 0, ripples: [] };
 
-  function makeView(meta) {                                  // WebGL if we can, else plain 2D
+  // the music: rendered in the background, then played on the film's own clock
+  let ac = null, out = null, src = null, track = null, t0 = 0, muted = false;
+  scoreJob.then(s => { track = s; if (started) playScore(); });
+  function audioContext() {                                  // made (and woken) inside the tap
+    if (ac) return ac;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC();
+    out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+    if (ac.state !== "running") ac.resume().catch(() => {});
+    return ac;
+  }
+  function playScore() {
+    if (!ac || !track || src) return;
+    const b = ac.createBuffer(2, track.data[0].length, track.sr);
+    track.data.forEach((d, ch) => b.copyToChannel ? b.copyToChannel(d, ch) : b.getChannelData(ch).set(d));
+    const rate = b.duration / cur.meta.cycle;               // the music always lasts exactly one loop of the film
+    src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.playbackRate.value = rate;
+    src.connect(out);
+    src.start(0, (pos * rate) % b.duration);
+    t0 = ac.currentTime - pos;
+    out.gain.setTargetAtTime(muted ? 0 : 0.9, ac.currentTime, 0.6);
+  }
+  const audioClock = () => src && ac && ac.state === "running";
+
+  function makeView(meta) {
     try {
       const v = makeGL(meta);
       if (v) return v;
     } catch (e) { /* fall through to 2D */ }
-    freshCanvas();                                           // a canvas tried for WebGL can never draw 2D
+    freshCanvas();
     return make2D(meta);
   }
-  function use(f) {                                          // show this film from now on
+  function use(f) {
     const nextView = makeView(f.meta), nextDec = makeDecoder(f);
     if (view) view.dispose();
     if (cur) pos = pos / cur.meta.cycle * f.meta.cycle;
@@ -982,15 +796,13 @@ function start(film) {
 
   function fit() {                                           // the film fills the window exactly
     const want = nearest(), have = filmNamed(cur.file);
-    // Switch only when another film is clearly closer, so a window near the boundary
-    // between two shapes does not flip back and forth.
     if (want.file !== cur.file && (!have || miss(have) > miss(want) + 0.03)
         && !switching && performance.now() > retryAt) {
-      switching = true;                                      // resized or rotated: fetch it, same moment
+      switching = true;
       getFilm(want.file).then(f => {
         switching = false;
         if (nearest().file === f.file) use(f);
-        fit();                                               // the window may have moved on meanwhile
+        fit();
       }).catch(() => {
         switching = false;
         retryAt = performance.now() + 15000;
@@ -1000,13 +812,11 @@ function start(film) {
     const meta = cur.meta;
     const [bw, bh] = box();
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * quality;
-    // The CSS stretches the canvas over the whole window; its pixel buffer is capped
-    // so a huge screen never asks the GPU for more than it can draw.
     const cap = Math.min(1, Math.sqrt(view.maxPix / (bw * dpr * bh * dpr)),
                          view.maxDim / (bw * dpr), view.maxDim / (bh * dpr));
     const W = Math.max(1, Math.round(bw * dpr * cap)), H = Math.max(1, Math.round(bh * dpr * cap));
     const key = cur.file + ":" + W + "x" + H;
-    if (key === size) return;                                // nothing changed: keep the atlas
+    if (key === size) return;
     size = key;
     cv.width = W; cv.height = H;
     if (view.needsAtlas) {
@@ -1017,56 +827,37 @@ function start(film) {
     }
     view.resized();
     shown = NaN; dirty = true;
-    paint(0);                                                // never show the cleared canvas
+    paint();
   }
 
   let fitQueued = false;
-  const queueFit = () => {                                   // at most once a frame; iOS updates sizes late
+  const queueFit = () => {
     if (fitQueued) return;
     fitQueued = true;
     requestAnimationFrame(() => { fitQueued = false; fit(); });
     setTimeout(fit, 300);
   };
 
-  // what the light does at each moment of the story
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const petalAt = t => smooth(29.2, 31.5, t) * (1 - 0.78 * smooth(33.5, 36, t)) * (1 - smooth(45.5, 48, t));
-  const autoRipples = [[8.9, 0.47, 0.55, 0.9], [29.55, 0.5, 0.45, 1.6], [33.6, 0.5, 0.72, 0.7]];
+  const autoRipples = [[24.2, 0.5, 0.45, 0.8], [35.5, 0.5, 0.8, 0.7]];   // the lily opening; the lake under the moon
 
   function tick(now) {
-    requestAnimationFrame(tick);                             // keep going even if a frame fails
+    requestAnimationFrame(tick);
     const rawDt = Math.max(0, now - last);
-    const dt = Math.min(rawDt, 100) / 1000;                  // a stall never skips the story
+    const dt = Math.min(rawDt, 100) / 1000;
     last = now;
     if (lost) return;
-    const prev = pos;
-    if (playing) pos = (pos + dt) % cur.meta.cycle;
-    if (playing) for (const [at, x, y, s] of autoRipples) if (prev < at && pos >= at) ripple(x, y, s);
-    fx.time += dt * (playing ? 1 : 0.35);
+    const prev = pos, c = cur.meta.cycle;
+    if (playing) pos = audioClock() ? (((ac.currentTime - t0) % c) + c) % c : (pos + dt) % c;
+    if (playing) for (const [a, x, y, s] of autoRipples) if (prev < a && pos >= a) ripple(x, y, s);
     fx.intro = Math.min(1, fx.intro + dt / 2.2);
-    fx.flash = Math.max(0, fx.flash - dt * 1.6);
-    if (playing && prev < 29.6 && pos >= 29.6) fx.flash = 0.22;
     energyS += (energy - energyS) * Math.min(1, dt * 3);
     fx.energy = energyS;
-    fx.petal = petalAt(pos);
     const dawn = 1 - smooth(6.8, 9.2, pos);                  // the first moments are tiny: lift them out of the dark
     fx.expo = 1 + 1.5 * dawn; fx.thr = 0.16 - 0.12 * dawn;
-    fx.water = smooth(33.6, 35.6, pos) * (1 - smooth(46.2, 47.6, pos));
-    const settle = Math.min(1, dt * 2.5);                    // the horizon and the moon drift; follow them gently
-    fx.horizon += (horizon - fx.horizon) * (Math.abs(horizon - fx.horizon) > 0.2 ? 1 : settle);
-    fx.moonx += (moonx - fx.moonx) * settle;
-    fx.cx += (heartX - fx.cx) * settle; fx.cy += (heartY - fx.cy) * settle;
-    fx.rays = 0.8 * (1 - smooth(6.5, 8.8, pos)) + smooth(20.5, 25, pos) * (1 - smooth(31.8, 33.4, pos)) + 0.45 * smooth(34.2, 37, pos) * (1 - smooth(45.6, 47.4, pos));
-    if (now - lastMoveAt > 2600 && !touchy) lampTarget = 0;
-    fx.lamp += (lampTarget - fx.lamp) * Math.min(1, dt * 3);
-    fx.mx += (mxT - fx.mx) * Math.min(1, dt * 7);
-    fx.my += (myT - fx.my) * Math.min(1, dt * 7);
     for (const r of fx.ripples) r.age += dt;
     fx.ripples = fx.ripples.filter(r => r.age < 4);
-    if (score) score.update(pos, energyS, playing);
-    paint(dt);
-    if (now - railAt > 60) { railAt = now; updateRail(); }
-    // if this device struggles, draw at a slightly lower resolution
+    paint();
     if (playing && document.visibilityState === "visible" && view.fancy) {
       frames++;
       if (rawDt > 30) slow++;
@@ -1082,8 +873,7 @@ function start(film) {
     const fp = pos * cur.meta.fps, k = Math.max(0, Math.min(dec.N - 1, Math.floor(fp)));
     if (k !== shown) {
       const [SA, SB] = dec.seek(k);
-      const a = view.frames(SA, SB);
-      energy = a.energy; horizon = a.horizon; moonx = a.moon; heartX = a.cx; heartY = a.cy;
+      energy = view.frames(SA, SB);
       shown = k;
       dirty = true;
     }
@@ -1101,117 +891,29 @@ function start(film) {
   onLost = () => { lost = true; };
   onRestored = () => { lost = false; use(cur); fit(); };
 
-  // ---- controls ----------------------------------------------------------------
-  const rail = document.getElementById("rail"), track = document.getElementById("track");
-  const fillEl = track.querySelector(".fill"), knob = track.querySelector(".knob");
-  const bPlay = document.getElementById("bPlay"), bSound = document.getElementById("bSound"), bFull = document.getElementById("bFull");
-  const nowEl = document.getElementById("now"), timeEl = document.getElementById("time");
-  const cap = document.getElementById("cap");
-  let railAt = 0, railHideAt = 0, lastCh = -1, capT = 0;
-  const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-  CHAPTERS.forEach(([t, n], i) => {
-    const tk = document.createElement("div");
-    tk.className = i === 0 ? "tick first" : "tick"; tk.dataset.n = ROMAN[i] + " · " + n.toLowerCase();
-    tk.style.left = (100 * t / film.meta.cycle) + "%";
-    track.appendChild(tk);
-  });
-  const PLAY_SVG = '<svg viewBox="0 0 24 24"><path class="f" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/></svg>';
-  const PAUSE_SVG = bPlay.innerHTML;
-  function updateRail() {
-    const c = cur.meta.cycle, f = pos / c;
-    fillEl.style.width = (100 * f) + "%";
-    knob.style.left = (100 * f) + "%";
-    track.setAttribute("aria-valuenow", pos.toFixed(1));
-    track.setAttribute("aria-valuetext", fmt(pos) + ", " + CHAPTERS[chapterAt(pos)][1]);
-    timeEl.textContent = fmt(pos) + " / " + fmt(c);
-    const ch = chapterAt(pos);
-    if (ch !== lastCh) {
-      lastCh = ch;
-      nowEl.textContent = ROMAN[ch] + " · " + CHAPTERS[ch][1];
-      track.querySelectorAll(".tick").forEach((t, i) => t.classList.toggle("hot", i === ch && !rail.classList.contains("gone")));
-      if (started && playing) {                              // a quiet title card for each chapter
-        cap.querySelector("small").textContent = ROMAN[ch];
-        cap.querySelector("span").textContent = CHAPTERS[ch][1];
-        cap.classList.add("on");
-        clearTimeout(capT);
-        capT = setTimeout(() => cap.classList.remove("on"), 3400);
-      }
-    }
-    if (performance.now() > railHideAt && !rail.matches(":hover") && !dragging && !rail.querySelector(":focus-visible")) {
-      rail.classList.add("gone"); document.body.classList.add("idle");
-    }
-  }
-  function wake(ms = 2800) {
-    railHideAt = performance.now() + ms;
-    rail.classList.remove("gone"); document.body.classList.remove("idle");
-  }
+  // touch: a tap ripples the water; a double tap (or double click) toggles full screen
+  let lastTap = 0, lastX = 0, lastY = 0, idleT = 0;
+  onTap = e => {
+    const now = performance.now();
+    if (now - lastTap < 320 && Math.hypot(e.clientX - lastX, e.clientY - lastY) < 48) { lastTap = 0; toggleFull(); return; }
+    lastTap = now; lastX = e.clientX; lastY = e.clientY;
+    const r = cv.getBoundingClientRect();
+    ripple((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, 1);
+  };
+  const wakeCursor = () => { document.body.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add("idle"), 1800); };
+  document.addEventListener("pointermove", wakeCursor);
+  wakeCursor();
+
   function setPlaying(v) {
     playing = v; dirty = true;
-    bPlay.innerHTML = v ? PAUSE_SVG : PLAY_SVG;
-    bPlay.setAttribute("aria-label", v ? "Pause" : "Play");
-    if (score) score.pause(!v);
+    if (ac) { if (v) ac.resume().catch(() => {}); else ac.suspend().catch(() => {}); }
   }
-  const toggle = () => { setPlaying(!playing); say(playing ? "Playing" : "Paused", 1000); wake(); };
-  function seek(t) {
-    const c = cur.meta.cycle;
-    pos = ((t % c) + c) % c;
-    shown = NaN; dirty = true; lastCh = -1;
-    if (!playing) cap.classList.remove("on");
-    updateRail();
-  }
-  function setSound(v) {
-    if (v && !score) { score = makeScore(); if (!score) { say("Sound is not available in this browser", 1800); return; } }
-    if (!score) return;
-    score.setOn(v);
-    bSound.setAttribute("aria-pressed", String(v));
-    bSound.setAttribute("aria-label", v ? "Mute" : "Sound");
-    bSound.querySelector(".w").style.display = v ? "" : "none";
-    bSound.querySelector(".x").style.display = v ? "none" : "";
-  }
-  bSound.querySelector(".w").style.display = "none";
-  if (!document.fullscreenEnabled) bFull.hidden = true;  // e.g. iPhone: the page already fills the screen
-  bPlay.addEventListener("click", toggle);
-  bSound.addEventListener("click", () => { setSound(!(score && score.on)); wake(); });
-  bFull.addEventListener("click", () => { toggleFull(); wake(); });
-
-  let dragging = false;
-  const seekFrom = e => { const r = track.getBoundingClientRect(); seek(Math.max(0, Math.min(0.9999, (e.clientX - r.left) / r.width)) * cur.meta.cycle); };
-  track.addEventListener("pointerdown", e => { dragging = true; track.setPointerCapture(e.pointerId); seekFrom(e); wake(); });
-  track.addEventListener("pointermove", e => { if (dragging) { seekFrom(e); wake(); } });
-  const endDrag = () => { dragging = false; };
-  track.addEventListener("pointerup", endDrag);
-  track.addEventListener("pointercancel", endDrag);
-  track.addEventListener("keydown", e => {
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); seek(pos + (e.key === "ArrowLeft" ? -2 : 2)); wake(); }
-  });
-  rail.addEventListener("pointermove", () => wake());
-
-  onMove = e => {
-    const r = cv.getBoundingClientRect();
-    mxT = (e.clientX - r.left) / r.width; myT = (e.clientY - r.top) / r.height;
-    if (e.pointerType === "mouse") { lampTarget = 1; lastMoveAt = performance.now(); }
-    wake();
-  };
-  onTap = e => {
-    const r = cv.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    mxT = x; myT = y;
-    if (e.pointerType !== "mouse") { fx.mx = x; fx.my = y; lampTarget = 1; lastMoveAt = performance.now(); }
-    ripple(x, y, 1);
-    if (score) score.chime();
-    wake();
-  };
-
-  document.addEventListener("keydown", e => {
+  document.addEventListener("keydown", e => {                // no buttons on screen; a few quiet keys for those who want them
     if (!started || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (e.code === "Space" || k === "k") { if (document.activeElement && document.activeElement.tagName === "BUTTON" && e.code === "Space") return; e.preventDefault(); toggle(); }
-    else if (k === "m") { setSound(!(score && score.on)); say(score && score.on ? "Sound on" : "Sound off", 1000); }
+    if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); }
     else if (k === "f") toggleFull();
-    else if (e.key === "ArrowLeft") { seek(pos - 5); wake(); }
-    else if (e.key === "ArrowRight") { seek(pos + 5); wake(); }
-    else if (/^[1-9]$/.test(e.key) && CHAPTERS[+e.key - 1]) { seek(CHAPTERS[+e.key - 1][0] + 0.01); wake(); }
-    else if (k === "r") ripple(0.5, 0.5, 1.4);
+    else if (k === "m" && out) { muted = !muted; out.gain.setTargetAtTime(muted ? 0 : 0.9, ac.currentTime, 0.2); }
   });
 
   try { use(film); } catch (e) { fail(e.message || "This browser cannot draw the animation."); return; }
@@ -1220,40 +922,38 @@ function start(film) {
   fit();
   window.addEventListener("resize", queueFit);
   window.addEventListener("orientationchange", queueFit);
+  document.addEventListener("fullscreenchange", queueFit);
+  document.addEventListener("webkitfullscreenchange", queueFit);
   if (window.visualViewport) window.visualViewport.addEventListener("resize", queueFit);
   if ("ResizeObserver" in window) new ResizeObserver(queueFit).observe(stageEl);
-  const watchDpr = () => {                                   // moved to a screen with another pixel density
+  const watchDpr = () => {
     const mq = window.matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
     mq.addEventListener("change", () => { queueFit(); watchDpr(); }, { once: true });
   };
   watchDpr();
   document.addEventListener("visibilitychange", () => { last = performance.now(); });
-  document.addEventListener("fullscreenchange", () => bFull.setAttribute("aria-label", document.fullscreenElement ? "Leave full screen" : "Full screen"));
 
   const begin = withSound => {
     if (started) return;
     started = true;
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (withSound) setSound(true);
     veil.classList.add("gone");
     setPlaying(!(jump && jump[1] === "still"));
+    if (withSound) playScore();
     if (reduced) fx.intro = 1;
-    lastCh = -1;
-    wake(4200);
-    say(touchy ? "Touch the water · tap anywhere for controls" : "Move your hand to carry the light · click to ripple", 4800);
     last = performance.now();
     requestAnimationFrame(tick);
   };
-  msg.textContent = "";
-  bar.parentNode.style.display = "none";
-  doors.classList.add("on");
-  document.getElementById("withSound").addEventListener("click", () => begin(true), { once: true });
-  document.getElementById("silent").addEventListener("click", () => begin(false), { once: true });
-  document.getElementById("withSound").focus({ preventScroll: true });
-  if (jump) begin(false);                                    // a shared moment opens straight onto it
+  go.textContent = touchy ? "tap to begin" : "click to begin";
+  go.className = "ready";
+  const enter = () => { enterFull(); audioContext(); begin(true); };
+  veil.onclick = enter;
+  veil.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); enter(); } });
+  veil.focus({ preventScroll: true });
+  if (jump) begin(false);                                    // a shared moment opens straight onto it, silently
 }
 
-loadList().then(() => load(nearest().file, true)).then(start)
+const scoreJob = renderScore().catch(() => null);           // the music renders while the film downloads
+loadList().then(() => load(nearest().file)).then(start)
   .catch(e => fail(e && e.message ? e.message : "Something went wrong while loading."));
 }
 </script>
