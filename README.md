@@ -14,10 +14,11 @@ lighting.
    petals grow inside it while a stem and leaves grow below.
 3. The bud unfurls into a lily with glowing veins, freckled petals and a galaxy
    shining through them.
-4. The lily turns its face to you and you sink into its throat, whose glow
-   swells into a moon over a lake. The shark's dorsal fin rises and glides
-   through the moon's reflection, trailing a wake, as the title rises out of
-   the water.
+4. The lily turns its face to you and you sink into its throat, deep into the
+   galaxy inside it. The throat darkens and crumbles away into stars that stream
+   past you; one of them grows into a full moon as a lake rises out of the mist.
+   The shark's dorsal fin rises and glides through the moon's reflection,
+   trailing a wake, as the title rises out of the water.
 5. The moon slowly collapses into a white point that streaks back to the
    shark's tail tip, and the loop begins again.
 

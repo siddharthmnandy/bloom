@@ -12,10 +12,11 @@ A 50-second looping terminal animation, rendered in real 3D.
        four more tepals grow inside it while a stem and leaves grow below.
   III. The bud unfurls into a lily with glowing veins, freckled tepals and a
        galaxy glowing through its petals.
-  IV.  The lily turns its face to us and we sink into its throat, whose glow
-       swells into a full moon over a lake.  The shark's dorsal fin rises and
-       glides through the moon's reflection, trailing a wake, as the title
-       rises out of the water.
+  IV.  The lily turns its face to us and we sink into its throat, deep into the
+       galaxy inside it; the throat crumbles away into stars streaming past, one
+       of them grows into a full moon, and a lake rises out of the mist.  The
+       shark's dorsal fin rises and glides through the moon's reflection,
+       trailing a wake, as the title rises out of the water.
   V.   The moon slowly collapses into a white point that streaks back to the
        shark's tail tip - and the loop begins again.
 
@@ -81,10 +82,14 @@ OPEN = (13.8, 19.0)          # bud unfurls upward into full bloom
 STAMENS = (15.0, 19.5)
 GALAXY_IN = (14.5, 19.0)     # moonlight and stars appear inside the petals
 DIVE = (21.5, 26.5)          # the lily turns its face to us and we sink into its throat
-SKY = (24.6, 27.2)           # ...whose glow swells into the moon over a lake
+SKY = (25.4, 28.0)           # ...out into the night over a lake
+TUNNEL = (24.0, 27.2)        # the throat opens around us like a tunnel and we pass through
+WARP = (24.2, 27.8)          # the galaxy inside the petals streams past us
+MOON_BORN = (25.4, 27.8)     # one star, dead ahead, comes closer and becomes the moon
+HORIZON_UP = (25.8, 28.4)    # the lake rises out of a low mist
 DRIFT = (27.6, 31.2)         # the camera drifts down: more lake, the moon riding higher
 TITLE_RISE = (28.6, 31.6)    # the title rises out of the moon's reflection
-FIN_DRIFT = (25.6, 35.9)     # the shark's fin glides across the moon's path, then dives
+FIN_DRIFT = (26.6, 35.9)     # the shark's fin glides across the moon's path, then dives
 FIN_RISE = 1.6               # ...rising out of the water and slipping back under
 FIN_DEPTH = 0.55             # how far down the lake it swims (0 horizon .. 1 bottom)
 FIN_VIEW_EL = 11.0           # we look across the water from just above it (degrees)
@@ -200,6 +205,23 @@ LOGO = {
 }
 YEAR = "2026"
 SIGNATURE = "Siddharth Nandy"
+# Grain: short runs of glyphs laid over dense texture for a moment at a time.
+# (start, end, packed glyphs, where: fractions of the screen (row, col) to look
+# near, or "moon" for its face.)
+_GRAIN = (
+    (9.0, 11.5, b'|x', (0.5, 0.5)),
+    (17.0, 19.5, b'|_Y #3+\x14\x0f', (0.55, 0.5)),
+    (22.6, 23.8, b'aWS 2', (0.6, 0.45)),
+    (27.85, 28.5, b'|x', "moon"),
+)
+
+
+def _unpack(b):
+    return "".join(chr(c ^ ((0x2F + 7 * i) & 0xFF)) for i, c in enumerate(b))
+
+
+GRAIN = tuple((a, b, _unpack(w), where) for a, b, w, where in _GRAIN)
+GRAIN_ON = set("vcxzoaeOQ0WM8B&@#%")           # only ever in place of dense texture
 SUBTITLE = "a   n o c t u r n e   i n   b l u e"
 SCRAMBLE = np.array(list("░▒▓/\\|<>=+*#%"))
 
@@ -960,6 +982,8 @@ MOON_HALO = C(80, 110, 190)
 NIGHT_TOP, NIGHT_LOW = C(1, 2, 8), C(14, 26, 66)     # navy, deepening toward the horizon
 LAKE_TOP, LAKE_LOW = C(8, 16, 42), C(2, 4, 12)
 STAR_COL = C(220, 228, 250)
+MIST = C(9, 13, 28)                     # low mist where the lake meets the sky
+WARP_FROM, WARP_TO = C(110, 120, 255), C(225, 232, 250)   # the galaxy's violet-blue, then moonlight
 STAR_RAMP = np.array(list("  .·+*"))       # sky away from the moon: only quiet stars
 LAKE_RAMP = np.array(list(" .,-~="))          # the lake: ripples and glints
 DOT_RAMP = np.array(list(" .·:+*o0@"))        # the white point of light
@@ -1802,6 +1826,97 @@ class Renderer:
     def sky_amount(self, t):
         return smooth(span(t, *SKY))
 
+    @staticmethod
+    def warp_travel(t):
+        """How far we have flown through the galaxy (0..1 over WARP): our speed swells
+        and eases off again, never stopping or reversing."""
+        s = span(t, *WARP)
+        return s - math.sin(2 * math.pi * s) / (2 * math.pi)
+
+    def tunnel(self, t):
+        """How much of the flower is still around us (hs, ws, 0..1): its throat opens
+        from the centre of the screen outward as we pass through it, or None."""
+        s = span(t, *TUNNEL)
+        if s <= 0:
+            return None
+        x = (self.X + 0.5 - self.ws / 2) / (2 * self.f)
+        y = -(self.Y + 0.5 - self.hs / 2) / self.f
+        rmax = math.hypot(self.hs / (2 * self.f), self.ws / (4 * self.f))
+        edge = 0.55 * rmax                                  # a wide, soft edge: the petals melt away
+        rho = -edge + (1.0 * rmax + 2 * edge) * smooth(s)    # widens evenly, lingers at the end
+        crumble = 0.9 * (hash2(self.Y * 1.37, self.X * 0.71 + 3.0) - 0.5)   # grain by grain, not a cut
+        d = np.clip((np.hypot(x, y) - rho) / edge + 0.5 + crumble, 0, 1)
+        return (d * d * (3 - 2 * d)).astype(F32)
+
+    def warp_streaks(self, t):
+        """The galaxy streaming past (brightness (hs, ws) 0..1, colour (3,)): stars on
+        rays out from the point we fly toward, accelerating as they near the edge of
+        the screen and stretching into streaks with our speed; violet-blue at first,
+        moonlight by the end.  None outside WARP."""
+        a, b = WARP
+        env = smooth(span(t, a, a + 0.9)) * (1 - smooth(span(t, b - 1.1, b)))
+        if env <= 1e-3:
+            return None
+        s = span(t, a, b)
+        speed = math.sin(math.pi * s) ** 2                   # warp_travel's rate, 0..1
+        travel = 0.9 * self.warp_travel(t)                   # unhurried: stars glide, never strobe
+        x = (self.X + 0.5 - self.ws / 2) / (2 * self.f)
+        y = -(self.Y + 0.5 - self.hs / 2) / self.f
+        r = np.hypot(x, y)
+        th = np.arctan2(y, x)
+        rmax = math.hypot(self.hs / (2 * self.f), self.ws / (4 * self.f))
+        nb = int(np.clip(2 * math.pi * rmax * self.f / 2.5, 60, 420))   # rays around the circle
+        k = np.floor((th + math.pi) / (2 * math.pi) * nb)
+        out = np.zeros_like(r, dtype=F32)
+        near = np.clip(r / (0.12 * rmax), 0, 1)                # nothing at the vanishing point
+        for layer in range(3):
+            h1 = hash2(k * 1.0, layer * 13.0 + 3.0)
+            h2 = hash2(k + 5.3, layer * 7.0)
+            ray = (k + 0.5 + 0.6 * (h2 - 0.5)) / nb * 2 * math.pi - math.pi
+            perp = r * np.abs((th - ray + np.pi) % (2 * np.pi) - np.pi)
+            phase = np.mod(h1 + travel * (0.55 + 0.9 * h2), 1.0)
+            head = phase ** 2.2 * 1.15 * rmax                  # stars speed up toward the edge
+            tail = (0.08 + 0.55 * speed) * head + 1.5 / self.f
+            along = np.clip((r - (head - tail)) / tail, 0, 1) * (r <= head)
+            core = np.exp(-(perp * self.f / 0.7) ** 2)
+            live = h1 > 0.4                                    # not every ray has a star
+            born_, dying = np.clip(phase / 0.25, 0, 1), np.clip((phase - 0.8) / 0.2, 0, 1)
+            life = born_ * born_ * (3 - 2 * born_) * (1 - dying * dying * (3 - 2 * dying))   # fade in, fade out
+            out = np.maximum(out, along ** 1.5 * core * near * live * life * (0.55 + 0.45 * h2))
+        col = lerp(WARP_FROM, WARP_TO, smooth(s))
+        return (out * env).astype(F32), col
+
+    def throat_glow(self, t):
+        """The light deep in the throat, behind the streaming stars (h, w, 3): a soft
+        violet-blue glow around where we are heading, cooling to the night's navy and
+        fading as we come out under the moon."""
+        a, b = WARP
+        env = smooth(span(t, a, a + 0.8)) * (1 - smooth(span(t, b - 1.6, b)))
+        if env <= 1e-3:
+            return np.zeros((self.h, self.w, 3), F32)
+        yc = -((np.arange(self.h, dtype=F32) * 2 + 1) - self.hs / 2) / self.f
+        xc = ((np.arange(self.w, dtype=F32) * 2 + 1) - self.ws / 2) / (2 * self.f)
+        rmax = math.hypot(self.hs / (2 * self.f), self.ws / (4 * self.f))
+        r = np.hypot(xc[None, :], yc[:, None]) / rmax
+        col = lerp(PETAL_GLOW * F32(0.32), NIGHT_LOW, smooth(span(t, a, b)))
+        return (col * (env * (0.35 + 0.65 * np.exp(-(r / 0.55) ** 2)))[..., None]).astype(F32)
+
+    def draw_streaks(self, f, t, seen=1.0):
+        """Draw the streaming stars over the frame as rays: - | / \\ by direction."""
+        w = self.warp_streaks(t)
+        if w is None:
+            return
+        b, col = w
+        cb = b.reshape(self.h, 2, self.w, 2).max(axis=(1, 3)) * seen   # only through the opening
+        yc = -((np.arange(self.h, dtype=F32) * 2 + 1) - self.hs / 2) / self.f
+        xc = ((np.arange(self.w, dtype=F32) * 2 + 1) - self.ws / 2) / (2 * self.f)
+        ang = np.degrees(np.arctan2(yc[:, None], xc[None, :])) % 180
+        glyph = np.array(list("-/|\\-"))[np.round(ang / 45).astype(int)]
+        lum = f.fg.mean(axis=2)
+        on = (cb > 0.12) & (cb * 255 > lum)
+        f.ch = np.where(on, glyph, f.ch)
+        f.fg = np.where(on[..., None], col * (0.35 + 0.65 * cb)[..., None], f.fg)
+
     def ending_layout(self):
         """Where everything settles in the moon scene, in screen rows: the title block,
         the horizon below it, and the moon in the sky above.  (big logo?, title top row,
@@ -1828,11 +1943,12 @@ class Renderer:
         ymax = self.hs / (2 * self.f)
         sc = min(ymax, self.ws / (4 * self.f))
         _, _, hz_row, my2, R2 = self.ending_layout()
-        pull = ease_out_cubic(span(t, SKY[0], DRIFT[0] + 0.4))      # quick out of the throat
+        born = smooth(span(t, *MOON_BORN))                          # a star grows into the moon
+        lake = ease_in_out(span(t, *HORIZON_UP))                     # the lake rises from below
         drift = ease_in_out(span(t, *DRIFT))                         # ...then down toward the lake
-        R = lerp(lerp(sc * 1.35, sc * 0.42, pull), R2, drift)
-        my = lerp(lerp(0.0, 0.22 * ymax, pull), my2, drift)
-        hz = lerp(lerp(-ymax - 0.1, -0.45 * ymax, pull), self.row_y(hz_row), drift)
+        R = lerp(sc * 0.42 * born, R2, drift)
+        my = lerp(0.22 * ymax * smooth(span(t, MOON_BORN[0] + 0.6, DRIFT[0])), my2, drift)
+        hz = lerp(lerp(-ymax - 0.15, -0.45 * ymax, lake), self.row_y(hz_row), drift)
         R *= self.collapse_scale(t)
         return 0.0, my, R, hz
 
@@ -2051,8 +2167,8 @@ class Renderer:
         return np.clip(out, 0, 1).astype(F32)
 
     def moon_scene(self, t, k):
-        """Out of the lily's glowing throat: a real moon, a day or two from full, close
-        at first; the camera draws back, then drifts down so the lake and the moon's
+        """Through the lily's throat and out: one star ahead grows into a real moon, a
+        day or two from full, as the lake rises out of the mist; the camera drifts down so the lake and the moon's
         rippling reflection fill more of the frame, a shark's fin gliding across it.
         Then the moon slowly shrinks and rushes in to a white point while the navy
         drains from sky and water.
@@ -2065,9 +2181,10 @@ class Renderer:
         whiten = smooth(span(c, 0.1, 0.8))                  # the face burns to white
         env = 1 - smooth(span(c, 0.3, 0.92))                # sky, water and stars go dark
         sat = 1 - smooth(span(c, 0.0, 0.55))                # ...after the blue drains out
-        flare = 1 + 0.3 * math.exp(-((t - 25.9) / 0.5) ** 2)       # strongest as it first appears
+        flare = 1 + 0.3 * math.exp(-((t - MOON_BORN[0] - 1.2) / 0.6) ** 2)   # as it comes close
+        star = smooth(span(t, MOON_BORN[0] - 0.4, MOON_BORN[0] + 0.5))       # the star is bright at once
         gone = t >= COLLAPSE[1]
-        mk = 0.0 if gone else k * flare * (1 + 1.4 * span(c, 0.55, 1.0))
+        mk = 0.0 if gone else max(k, star) * flare * (1 + 1.4 * span(c, 0.55, 1.0))
         lk = k * env
 
         def tone(col):                                       # drain the colour toward grey
@@ -2134,10 +2251,17 @@ class Renderer:
         open_sky = ~lake_c & (dc > 1.12) & (lk > 0.05)
         fin_c = fin_px.reshape(self.h, 2, self.w, 2).any(axis=(1, 3))
         # Background: a navy gradient deepening toward the horizon, the lake darker below.
+        # Sky and water meet softly, under a band of low mist that is thick as the lake
+        # first rises and thins to a haze once we have settled.
         s_up = np.clip((yc - hz) / max(ymax - hz, 1e-3), 0, 1) ** 0.7
         qc = np.clip((hz - yc) / max(hz + ymax, 1e-3), 0, 1)
-        bg_row = np.where((yc >= hz)[:, None], NIGHT_LOW + (NIGHT_TOP - NIGHT_LOW) * s_up[:, None],
-                          LAKE_TOP + (LAKE_LOW - LAKE_TOP) * qc[:, None])
+        band = 0.07 * ymax
+        w_sky = np.clip((yc - hz) / (8 * band) + 0.5, 0, 1)[:, None]
+        w_sky = w_sky * w_sky * (3 - 2 * w_sky)
+        bg_row = (w_sky * (NIGHT_LOW + (NIGHT_TOP - NIGHT_LOW) * s_up[:, None])
+                  + (1 - w_sky) * (LAKE_TOP + (LAKE_LOW - LAKE_TOP) * qc[:, None]))
+        thick = 0.45 + 0.55 * (1 - smooth(span(t, HORIZON_UP[1] - 0.5, DRIFT[1])))
+        bg_row = bg_row + MIST * (thick * np.exp(-((yc - hz) / (4.0 * band)) ** 2))[:, None]
         bg_row = tone(bg_row) * F32(k * env)
         bg = np.broadcast_to(np.floor(bg_row / 3 + 0.5)[:, None, :] * 3, (self.h, self.w, 3))
         # Sparse stars, one crisp character each, twinkling gently, never over the moon.
@@ -2281,6 +2405,44 @@ class Renderer:
         """The frame at real time t (0..LOOP)."""
         return self.render(self.story_time(t), q)
 
+    def lay_grain(self, f, t):
+        """Lay the GRAIN runs into the frame over glyphs of dense texture only,
+        keeping their colours; where there is no room, skip.  A run stays put
+        through its moment while its spot is still dense texture: one that
+        jumped about would catch the eye."""
+        spots = self.__dict__.setdefault("_grain_spots", {})
+        for k, (a, b, word, where) in enumerate(GRAIN):
+            if not a <= t < b:
+                spots.pop(k, None)
+                continue
+            n = len(word)
+            letters = [i for i, c in enumerate(word) if c != " "]
+
+            def fits(y, x):
+                return all(f.ch[y, x + i] in GRAIN_ON for i in letters)
+
+            if where == "moon":
+                mx, my, R = self.moon_geometry(t)[:3]
+                cy, cx = (self.hs / 2 - self.f * my) / 2, (self.ws / 2 + 2 * self.f * mx) / 2
+                ry, rx = max(R * self.f / 2, 1e-3), max(R * self.f, 1e-3)     # the disc, in cells
+
+                def ok(y, x):
+                    on = ((x + n / 2 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 0.5
+                    return on and fits(y, x)
+            else:
+                cy, cx = where[0] * self.h, where[1] * self.w
+                ok = fits
+            spot = spots.get(k)
+            if spot is None or not ok(*spot):
+                ys = sorted(range(self.h), key=lambda y: abs(y + 0.5 - cy))[:max(1, self.h // 4)]
+                xs = sorted(range(self.w - n + 1), key=lambda x: abs(x + n / 2 - cx))[:max(1, self.w // 3)]
+                spot = next(((y, x) for y in ys for x in xs if ok(y, x)), None)
+                spots[k] = spot
+            if spot is not None:
+                y, x = spot
+                for i in letters:
+                    f.ch[y, x + i] = word[i]
+
     def render(self, t, q=1.0):
         """The frame at time t.  q < 1 samples the geometry more sparsely (faster);
         the player lowers it only when frames would otherwise arrive late."""
@@ -2294,31 +2456,42 @@ class Renderer:
         sky = self.sky_amount(t)
         shark = self.shark_part(t, cam, basis)
         op = None
-        if sky < 0.995 and t < SKY[1]:                 # once inside, the flower is gone
+        if sky < 0.995 and t < TUNNEL[1]:              # once through it, the flower is gone
             op = self.opaque(t, open_, stam, cam, basis, dist, key, rim, gal, shark=shark)
         spark = self.spark_at(t)                       # the white point of light, if any
-        if op is None and sky <= 1e-3:
+        warp = WARP[0] < t < WARP[1]
+        if op is None and sky <= 1e-3 and not warp:
             f = Frame(self.h, self.w)
         else:
             if op is None:
                 op = (np.zeros((self.hs, self.ws, 3), F32), np.zeros((self.hs, self.ws), bool))
             buf, mask = op
+            hole = self.tunnel(t)
+            deep = smooth(span(t, TUNNEL[0] - 0.6, TUNNEL[0] + 2.2))
+            if deep > 0:                                 # the deeper we sink, the darker the throat
+                buf = np.minimum(buf, F32(222)) * F32(1 - 0.8 * deep)   # cap first: headroom would hide it
+            if hole is not None:                         # the throat opens around us,
+                ring = 4 * hole * (1 - hole) * mask      # ...light spilling round its edge
+                buf = buf * hole[..., None] + (ring * 0.18)[..., None] * SILVER
+                mask = mask & (hole > 0.35)
             surface = mask
             scene = None
-            if sky > 1e-3:                               # the throat's glow swells into the moon
+            if sky > 1e-3 or t >= MOON_BORN[0] - 0.4:    # out into the night, a star ahead
                 scene = self.moon_scene(t, sky)
                 buf = buf * F32(1 - sky) + scene[0]
                 mask = mask | (scene[0].max(axis=2) > 2)
                 surface = mask
             f = self.compose(buf, mask, surface, RAMP_SKY if sky > 0.3 else RAMP_SURFACE)
-            if scene is not None and sky > 0.3:
+            if scene is not None:
+                into = smooth(span(sky, 0.15, 0.6))       # the night's look settles in gradually
                 _, lake, open_sky, bg, star_b, fin = scene
                 lake = lake & ~fin
                 lum = np.clip(f.fg.mean(axis=2) / 255.0, 0, 1)
                 lit = f.ch != " "
                 li = np.clip((lum * 2.2 * (len(LAKE_RAMP) - 1) + 0.6).astype(int), 1, len(LAKE_RAMP) - 1)
                 li = np.where(lum < 0.05, 0, li)                     # dark water stays bare navy
-                f.fg = np.where(lake[..., None], f.fg * F32(0.72), f.fg)   # a reflection is dimmer than the moon
+                dim = F32(1 - 0.28 * into)                           # a reflection is dimmer than the moon
+                f.fg = np.where(lake[..., None], f.fg * dim, f.fg)
                 f.ch = np.where(lake & lit, LAKE_RAMP[li], f.ch)
                 si = np.clip((lum * 1.8 * (len(STAR_RAMP) - 1) + 0.5).astype(int), 0, len(STAR_RAMP) - 1)
                 f.ch = np.where(open_sky & lit, STAR_RAMP[si], f.ch)
@@ -2336,6 +2509,10 @@ class Renderer:
                 f.fg = np.where(star[..., None], STAR_COL * np.minimum(star_b, 1.15)[..., None] * F32(0.55), f.fg)
                 f.fg[f.ch == " "] = 0
                 f.bg = np.maximum(f.bg * F32(1 - smooth(clamp01(sky * 2))), bg)
+            if warp:
+                seen = 1 - hole.reshape(self.h, 2, self.w, 2).max(axis=(1, 3))   # TUNNEL opens before WARP
+                f.bg = np.maximum(f.bg, self.throat_glow(t) * seen[..., None])
+                self.draw_streaks(f, t, seen)
             if sky > 0.02:
                 # Coarser colour steps keep runs long, so the terminal is never flooded.
                 step = F32(4 + 6 * sky)
@@ -2350,6 +2527,7 @@ class Renderer:
             f.bg = np.where(blank[..., None], np.maximum(f.bg, water + glow), f.bg)
         if spark:
             self.draw_spark(f, spark)
+        self.lay_grain(f, t)
         self.title(f, t)
         np.clip(f.fg, 0, 255, out=f.fg)
         np.clip(f.bg, 0, 255, out=f.bg)

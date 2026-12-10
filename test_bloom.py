@@ -1,6 +1,7 @@
 """Tests for bloom.py — run with:  python -m pytest -q"""
 import json
 import math
+import os
 import unicodedata
 
 import numpy as np
@@ -1033,8 +1034,11 @@ def _moon(f, level=70):
     return m, ys, xs
 
 
+NIGHT = 27.6   # through the flower and out: the full moon over the lake
+
+
 def test_the_lily_opens_onto_a_full_moon():
-    f = bloom.Renderer(120, 40).render(26.6)
+    f = bloom.Renderer(120, 40).render(NIGHT)
     m, ys, xs = _moon(f)
     assert 0.03 < m.mean() < 0.2, f"a big, bright moon ({m.mean():.3f})"
     h, w = np.ptp(ys) + 1, np.ptp(xs) + 1
@@ -1047,16 +1051,16 @@ def test_the_lily_opens_onto_a_full_moon():
 
 def test_moonlight_glitters_on_the_lake():
     r = bloom.Renderer(120, 40)
-    a, b = r.render(26.6), r.render(26.7)
+    a, b = r.render(NIGHT), r.render(NIGHT + 0.1)
     cx = _moon(a)[2].mean()
     low = slice(30, 40)
     x = np.arange(120)
     near, far = np.abs(x - cx) < 10, np.abs(x - cx) > 35
-    fp = r.fin_position(26.6)                                       # the fin and its wake are not still water
+    fp = r.fin_position(NIGHT)                                       # the fin and its wake are not still water
     boat = np.zeros((r.h, r.w), bool)[low]
     if fp is not None:
-        _, pm, pr = r.lake_fin(26.6, *fp)
-        wk = r.fin_wake(26.6) > 0.02
+        _, pm, pr = r.lake_fin(NIGHT, *fp)
+        wk = r.fin_wake(NIGHT) > 0.02
         boat = (pm | pr | wk).reshape(r.h, 2, r.w, 2).any(axis=(1, 3))[low]
     La, Lb = _lum(a)[low], _lum(b)[low]
     still = ~boat                                                   # only the cells the fin leaves alone
@@ -1069,7 +1073,7 @@ def test_moonlight_glitters_on_the_lake():
 
 def test_stars_twinkle_around_the_moon():
     r = bloom.Renderer(120, 40)
-    f, g = r.render(26.6), r.render(26.9)
+    f, g = r.render(NIGHT), r.render(NIGHT + 0.3)
     m, ys, xs = _moon(f)
     sky = np.zeros_like(m)
     sky[:24] = True
@@ -1081,7 +1085,7 @@ def test_stars_twinkle_around_the_moon():
 
 
 def test_the_night_sky_is_a_navy_gradient_over_black():
-    f = bloom.Renderer(120, 40).render(26.6)
+    f = bloom.Renderer(120, 40).render(NIGHT)
     top, low = f.bg[0:3].mean(axis=(0, 1)), f.bg[22:26].mean(axis=(0, 1))
     assert low[2] > top[2] + 8, "deepening navy toward the horizon"
     assert low[2] > low[0] + 15 and f.bg.max() < 90, "navy, quiet"
@@ -1099,14 +1103,14 @@ def test_the_moon_has_its_real_face():
     assert u[dark].mean() < -0.05 and v[dark].mean() > 0.0, "the seas lie mostly to the north-west"
     assert a[disc & (v < -0.4)].mean() > a[disc].mean(), "bright, cratered southern highlands"
     assert bloom.moon_albedo(-0.11, -0.72) > 1.1, "Tycho"
-    f = bloom.Renderer(120, 40).render(26.6)
+    f = bloom.Renderer(120, 40).render(NIGHT)
     m, ys, xs = _moon(f, level=110)
     L = _lum(f)[m]
     assert np.percentile(L, 80) > 1.3 * np.percentile(L, 20), "the seas show on screen"
 
 
 def test_the_moon_is_shaded_smoothly_not_speckled():
-    f = bloom.Renderer(120, 40).render(26.6)
+    f = bloom.Renderer(120, 40).render(NIGHT)
     m, ys, xs = _moon(f)
     L = _lum(f)
     rank = {c: i for i, c in enumerate(bloom.MOON_RAMP)}
@@ -1167,7 +1171,7 @@ def test_the_ending_is_long_and_ordered():
 def test_there_is_no_title_at_the_start_any_more():
     f = bloom.Renderer(120, 40).render(1.0)
     text = "\n".join("".join(row) for row in f.ch)
-    assert "█" not in text and "Siddharth" not in text and "B L O O M" not in text
+    assert "█" not in text and bloom.SIGNATURE not in text and "B L O O M" not in text
 
 
 def test_the_moon_is_a_lit_sphere_not_a_flat_disc():
@@ -1224,7 +1228,7 @@ def test_the_title_rises_out_of_the_lake():
     assert logo_rows and max(logo_rows) > max(i for i, row in enumerate(settled.ch) if "█" in "".join(row)), \
         "earlier, the title is lower: still coming up out of the water"
     gone = r.render(36.8)
-    assert "Siddharth" not in "\n".join("".join(x) for x in gone.ch), "it leaves as the moon collapses"
+    assert bloom.SIGNATURE not in "\n".join("".join(x) for x in gone.ch), "it leaves as the moon collapses"
 
 
 def _fin(r, t):
@@ -1279,7 +1283,7 @@ def test_the_fin_is_a_lit_3d_fin():
 
 def test_the_fin_has_a_reflection_and_a_wake():
     r = bloom.Renderer(120, 40)
-    t = 31.0
+    t = 32.0                                               # mid-glide, with water behind it
     img, m, refl = _fin(r, t)
     assert refl.sum() > 20
     assert np.argwhere(refl)[:, 0].mean() > np.argwhere(m)[:, 0].mean(), "below the fin"
@@ -1380,10 +1384,10 @@ def test_the_loop_closes_seamlessly():
 def test_the_ending_survives_tiny_windows():
     for w, h in ((1, 1), (2, 2), (3, 3), (20, 8)):
         r = bloom.Renderer(w, h)
-        for t in (25.5, 29.0, 29.25, 30.5, 30.75, 33.0, 37.0, 38.15, 39.5):
+        for t in (10.0, 18.0, 23.0, 24.5, 25.5, 26.0, 27.0, 28.2, 29.0, 29.25, 30.5, 30.75, 33.0, 37.0, 38.15, 39.5):
             f = r.render(t)
             assert np.isfinite(f.fg).all() and f.fg.max() <= 255
-        for t in (26.0, 31.0, 35.5):                       # the shark fin, even off-screen
+        for t in (27.0, 31.0, 35.5):                       # the shark fin, even off-screen
             assert np.isfinite(r.fin_wake(t)).all()
             img, m, refl = r.lake_fin(t, *r.fin_position(t))
             assert img.shape == (r.hs, r.ws, 3) and np.isfinite(img).all()
@@ -1400,3 +1404,162 @@ def test_the_fin_never_crosses_the_title():
             cells = r.moon_scene(t, 1.0)[5]
             assert cells.sum() >= 3, (w, h, t, cells.sum())
             assert np.argwhere(cells)[:, 0].min() > name_row, (w, h, t)
+
+
+# --- the way out of the lily: through its throat, through its galaxy, to the moon --
+
+STREAKS = set("-|/\\")
+
+
+def _streak_cells(f):
+    return np.isin(f.ch, list(STREAKS))
+
+
+def test_we_fly_through_the_throat_into_streaming_stars():
+    """Mid-way, the flower has opened like a tunnel around us and the galaxy inside
+    it streams past: streaks pointing out from the centre of the screen."""
+    r = bloom.Renderer(120, 40)
+    f = r.render(25.8)                                 # mid-warp: the petals gone, the moon not yet
+    s = _streak_cells(f)
+    assert s.sum() > 40, s.sum()
+    ys, xs = np.nonzero(s)
+    dy, dx = (ys + 0.5 - 20) * 2.0, xs + 0.5 - 60            # a cell is twice as tall as wide
+    ang = np.degrees(np.arctan2(-dy, dx)) % 180
+    want = {"-": 0, "/": 45, "|": 90, "\\": 135}
+    err = np.array([min(abs(a - want[c]), 180 - abs(a - want[c])) for a, c in zip(ang, f.ch[s])])
+    far = np.hypot(dy, dx) > 6
+    assert (err[far] < 30).mean() > 0.75, "they point away from the centre, like a warp"
+    # the middle of the screen is open: we are through the flower, not looking at it
+    mid = f.fg[14:26, 45:75].mean(axis=2)
+    assert (mid > 140).mean() < 0.15
+
+
+def test_the_warp_swells_and_eases_off():
+    r = bloom.Renderer(120, 40)
+    a, b = bloom.WARP
+    ts = np.linspace(a, b, 400)
+    trav = np.array([r.warp_travel(t) for t in ts])
+    v = np.diff(trav) / np.diff(ts)
+    assert (v >= -1e-9).all(), "always forward"
+    assert v[:8].max() < 0.15 * v.max() and v[-8:].max() < 0.15 * v.max(), "starts and ends gently"
+    counts = [_streak_cells(r.render(t)).sum() for t in (a - 0.2, (a + b) / 2, b + 0.3)]
+    assert counts[0] < 0.2 * counts[1] and counts[2] < 0.2 * counts[1], counts
+
+
+def test_one_star_grows_into_the_moon():
+    r = bloom.Renderer(120, 40)
+    ymax = r.hs / (2 * r.f)
+    R_final = r.ending_layout()[4]
+    ts = np.arange(24.6, 31.4, 0.05)
+    geo = np.array([r.moon_geometry(t) for t in ts])
+    R, my = geo[:, 2], geo[:, 1]
+    assert R[0] < 0.08 * R_final, "a star at first"
+    born = ts <= 27.4
+    assert (np.diff(R[born]) >= -1e-9).all(), "it only grows while it is born"
+    assert abs(my[0]) < 0.12 * ymax and abs(geo[0, 0]) < 1e-6, "born where we were heading"
+    assert my[-1] > my[0] + 0.2 * ymax, "then rises into the sky"
+    assert np.abs(np.diff(R)).max() < 0.06 * R_final and np.abs(np.diff(my)).max() < 0.03 * ymax, "no jumps"
+
+
+def test_the_lake_rises_out_of_mist_without_a_hard_line():
+    r = bloom.Renderer(120, 40)
+    ts = np.arange(24.6, 31.4, 0.05)
+    hz = np.array([r.moon_geometry(t)[3] for t in ts])
+    ymax = r.hs / (2 * r.f)
+    assert hz[0] < -ymax, "the water starts below the screen"
+    assert (np.diff(hz) >= -1e-9).all() and np.abs(np.diff(hz)).max() < 0.03 * ymax, "it rises smoothly"
+    f = r.render(28.0)
+    row = f.bg.mean(axis=(1,)).sum(axis=1)               # background brightness per row
+    hz_row = int((r.hs / 2 - r.moon_geometry(28.0)[3] * r.f) / 2)
+    near = row[max(0, hz_row - 4):hz_row + 4]
+    assert np.abs(np.diff(near)).max() <= 16, ("a soft horizon: ~5 levels a channel per row", np.diff(near))
+    assert row[hz_row - 1:hz_row + 1].mean() > row[max(0, hz_row - 10)] + 3, "a glow of mist on the water"
+
+
+def test_the_colours_drift_instead_of_jumping():
+    """From the throat opening to the night: the frame's overall colour changes
+    gradually (the old crossfade moved ~19 levels in a quarter second)."""
+    r = bloom.Renderer(100, 32)
+    start = next(x for x in np.arange(25.0, 40.0, 1 / 60) if r.story_time(x) >= bloom.TUNNEL[0] + 0.25)
+    real = np.arange(start, start + 9.0, 1 / 15)
+    means = np.array([(lambda f: np.r_[f.fg.mean(axis=(0, 1)), f.bg.mean(axis=(0, 1))])(r.render_at(x))
+                      for x in real])
+    win = means[: len(means) // 4 * 4].reshape(-1, 4, 6).mean(axis=1)   # ~quarter-second looks
+    step = np.abs(np.diff(win, axis=0)).max(axis=1)
+    # no faster than the dive itself brightens as we close in (~18): a fade, not a cut
+    assert step.max() < 24.0, (step.max(), real[4 * int(step.argmax())])
+
+
+# --------------------------------------------------------------------------
+# Grain: short runs laid into the texture for a moment
+# --------------------------------------------------------------------------
+def _find_word(f, word):
+    """(row, col) of word written left to right in the frame's glyphs, or None."""
+    for y, row in enumerate(f.ch):
+        x = "".join(row).find(word)
+        if x >= 0:
+            return y, x
+    return None
+
+
+def test_the_grain_appears_in_the_film():
+    r = bloom.Renderer(120, 40)
+    assert len(bloom.GRAIN) >= 3, "in several places"
+    words = [w for _, _, w, _ in bloom.GRAIN]
+    assert all(part in words for part in bloom.SIGNATURE.split())
+    for a, b, word, _ in bloom.GRAIN:
+        assert b < bloom.TITLE_RISE[0] or a > bloom.TITLE_RISE[1], "never beside the visible title"
+        f = r.render((a + b) / 2)
+        at = _find_word(f, word)
+        assert at is not None, (word, a, b)
+        assert _find_word(r.render(a - 0.6), word) is None, "only for a moment"
+
+
+def test_the_grain_blends_in():
+    """Its letters keep the colour of the texture they sit in and replace only
+    glyphs that were already there: no box, no gap, nothing brighter."""
+    r = bloom.Renderer(120, 40)
+    for a, b, word, _ in bloom.GRAIN:
+        t = (a + b) / 2
+        f = r.render(t)
+        y, x = _find_word(f, word)
+        cells = [x + i for i, c in enumerate(word) if c != " "]
+        assert all(f.ch[y, c] != " " for c in cells)
+        lum = f.fg.mean(axis=2)
+        around = np.r_[lum[y, max(0, x - 4):x], lum[y, x + len(word):x + len(word) + 4],
+                       lum[max(0, y - 1), x:x + len(word)], lum[min(r.h - 1, y + 1), x:x + len(word)]]
+        assert abs(lum[y, cells].mean() - around.mean()) < 40, (word, lum[y, cells].mean(), around.mean())
+        # the same moment without the name differs only in those letters
+        plain = bloom.Renderer(120, 40)
+        plain.lay_grain = lambda f, t: None
+        g = plain.render(t)
+        diff = f.ch != g.ch
+        assert diff.sum() <= len(word.replace(" ", "")) and not diff[:, :x].any()
+        assert np.array_equal(f.fg, g.fg), "same colours: only the letters change"
+
+
+def test_the_grain_survives_small_windows():
+    for size in ((80, 24), (68, 74), (154, 33), (40, 12)):
+        r = bloom.Renderer(*size)
+        for a, b, word, _ in bloom.GRAIN:
+            r.render((a + b) / 2)                      # never crashes, even with no room for it
+
+
+def test_the_grain_holds_still():
+    """Through its moment a run keeps its place, so it never flickers about."""
+    r = bloom.Renderer(109, 46)
+    for a, b, word, where in bloom.GRAIN:
+        found = [_find_word(r.render(t), word) for t in np.linspace(a, b, 12)[1:-1]]
+        found = [p for p in found if p is not None]
+        assert found, word
+        moves = sum(p != q for p, q in zip(found, found[1:]))
+        assert moves <= len(found) // 2, (word, found)
+
+
+def test_the_grain_cannot_be_read_in_the_source():
+    """The words laid into the texture appear nowhere as plain text in the code."""
+    words = {w for _, _, w, _ in bloom.GRAIN}
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in ("bloom.py", "test_bloom.py"):
+        src = open(os.path.join(here, path), encoding="utf-8").read()
+        assert not any(f'"{w}"' in src or f"'{w}'" in src for w in words), path
