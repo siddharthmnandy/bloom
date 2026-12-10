@@ -44,28 +44,15 @@ function fail(text) {
 }
 
 // ---- full screen: standard and Safari's prefixed version --------------------------
-// ?debug at the end of the link prints what the browser says to each request (hidden otherwise)
-const debug = /[?&]debug(=|&|$)/.test(location.search) ? (() => {
-  const el = document.createElement("pre");
-  el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9;margin:0;font:12px monospace;color:#9db7ea;white-space:pre-wrap";
-  document.body.appendChild(el);
-  const say = m => { el.textContent += m + "\n"; };
-  say("debug: framed=" + (window.top !== window) + " fullscreenEnabled=" + document.fullscreenEnabled
-      + " webkit=" + !!document.documentElement.webkitRequestFullscreen + " ua=" + navigator.userAgent.slice(0, 80));
-  document.addEventListener("fullscreenchange", () => say("change: fullscreen=" + !!document.fullscreenElement));
-  document.addEventListener("fullscreenerror", () => say("fullscreenerror event"));
-  return say;
-})() : () => {};
 const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 function enterFull() {                                       // must run inside the tap itself
   const d = document.documentElement;
   const req = d.requestFullscreen || d.webkitRequestFullscreen;
-  debug("request: api=" + !!req + " already=" + !!fsElement() + " activation=" + (navigator.userActivation ? navigator.userActivation.isActive : "?"));
   if (!req || fsElement()) return;
   try {
     const p = req.call(d, { navigationUI: "hide" });
-    if (p && p.then) p.then(() => debug("granted"), e => debug("refused: " + (e && e.message)));
-  } catch (e) { debug("threw: " + e.message); }
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
 }
 function toggleFull() {
   if (fsElement()) {
