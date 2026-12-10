@@ -2,6 +2,8 @@
 
 *An ASCII nocturne in blue.*  By Siddharth Nandy.
 
+**[Watch it in your browser](https://siddharthmnandy.github.io/bloom/)**: works on phones, tablets and computers.
+
 A 50-second looping animation that plays right in your terminal, drawn entirely
 in coloured text characters but rendered from real 3D models with proper
 lighting.

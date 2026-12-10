@@ -1,0 +1,59 @@
+{
+ "films": [
+  {
+   "file": "bloom-68x74.txt",
+   "w": 68,
+   "h": 74
+  },
+  {
+   "file": "bloom-73x68.txt",
+   "w": 73,
+   "h": 68
+  },
+  {
+   "file": "bloom-79x63.txt",
+   "w": 79,
+   "h": 63
+  },
+  {
+   "file": "bloom-87x58.txt",
+   "w": 87,
+   "h": 58
+  },
+  {
+   "file": "bloom-93x53.txt",
+   "w": 93,
+   "h": 53
+  },
+  {
+   "file": "bloom-100x50.txt",
+   "w": 100,
+   "h": 50
+  },
+  {
+   "file": "bloom-109x46.txt",
+   "w": 109,
+   "h": 46
+  },
+  {
+   "file": "bloom-117x42.txt",
+   "w": 117,
+   "h": 42
+  },
+  {
+   "file": "bloom-128x39.txt",
+   "w": 128,
+   "h": 39
+  },
+  {
+   "file": "bloom-140x36.txt",
+   "w": 140,
+   "h": 36
+  },
+  {
+   "file": "bloom-154x33.txt",
+   "w": 154,
+   "h": 33
+  }
+ ]
+}
