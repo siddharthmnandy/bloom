@@ -199,7 +199,7 @@ function drawAtlas(glyphs, tw, th, maxTex = 4096) {
 
 // ---- WebGL ----------------------------------------------------------------------
 // Pass 1 draws the ASCII film into an offscreen image. Then a soft halo: the bright
-// parts are blurred twice and laid back over the film, faintly, with ripples and a vignette.
+// parts are blurred twice and laid back over the film, faintly, with a vignette.
 const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
 const VSP = "attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
 const PREC = `
@@ -252,24 +252,11 @@ varying vec2 uv;
 uniform sampler2D S,BA,BB;
 uniform vec2 res;
 uniform float energy,intro,expo;
-uniform vec4 rip0,rip1,rip2,rip3;
-float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
-vec2 rippled(vec4 r,vec2 p,vec2 asp,inout float ring){
-  if(r.w<=0.)return vec2(0.);
-  vec2 d=(p-r.xy)*asp;float dist=length(d)+1e-4;
-  float age=r.z,rad=age*.62,w=.05+age*.07;
-  float e=exp(-((dist-rad)*(dist-rad))/(w*w))*r.w*exp(-age*1.05);
-  ring+=e;
-  return d/dist/asp*e*.014*sin((dist-rad)*70.);
-}
 void main(){
   vec2 asp=vec2(res.x/res.y,1.);
-  float ring=0.;
-  vec2 q=uv+rippled(rip0,uv,asp,ring)+rippled(rip1,uv,asp,ring)+rippled(rip2,uv,asp,ring)+rippled(rip3,uv,asp,ring);
-  vec3 col=texture2D(S,q).rgb*expo;
-  vec3 halo=texture2D(BA,q).rgb*.85+texture2D(BB,q).rgb*1.25;
+  vec3 col=texture2D(S,uv).rgb*expo;
+  vec3 halo=texture2D(BA,uv).rgb*.85+texture2D(BB,uv).rgb*1.25;
   col+=halo*.3*(.75+.35*energy);                  // a faint halo, nothing more
-  col+=vec3(.42,.62,1.)*ring*.1;
   vec2 cc=uv-.5;
   float v=length(cc*vec2(asp.x/max(asp.x,1.),1.)*vec2(1.05,1.25));
   col*=mix(1.,.45,smoothstep(.4,.98,v));
@@ -336,7 +323,7 @@ function makeGL(meta) {
     try {
       const PB = program(VSP, FS_BRIGHT, ["T", "px", "thr"]);
       const PL = program(VSP, FS_BLUR, ["T", "dir"]);
-      const PC = program(VSP, FS_COMP, ["S", "BA", "BB", "res", "energy", "intro", "expo", "rip0", "rip1", "rip2", "rip3"]);
+      const PC = program(VSP, FS_COMP, ["S", "BA", "BB", "res", "energy", "intro", "expo"]);
       const target = () => {
         const t = tex(5, gl.LINEAR), f = gl.createFramebuffer();
         made.fbos.push(f);
@@ -448,10 +435,6 @@ function makeGL(meta) {
         gl.uniform1i(U.S, 5); gl.uniform1i(U.BA, 6); gl.uniform1i(U.BB, 7);
         gl.uniform2f(U.res, gl.drawingBufferWidth, gl.drawingBufferHeight);
         gl.uniform1f(U.energy, fx.energy); gl.uniform1f(U.intro, fx.intro); gl.uniform1f(U.expo, fx.expo);
-        for (let i = 0; i < 4; i++) {
-          const r = fx.ripples[i];
-          gl.uniform4f(U["rip" + i], r ? r.x : 0, r ? 1 - r.y : 0, r ? r.age : 0, r ? r.s : 0);
-        }
         into(null);
         tri();
       },
@@ -751,7 +734,7 @@ function start(film) {
   };
   let shown = NaN, pos = 0, last = performance.now(), playing = false, dirty = true, lost = false, started = false;
   let energy = 0, energyS = 0, quality = 1, slow = 0, frames = 0;
-  const fx = { expo: 1, thr: 0.16, energy: 0, intro: 0, ripples: [] };
+  const fx = { expo: 1, thr: 0.16, energy: 0, intro: 0 };
 
   // the music: rendered in the background, then played on the film's own clock
   let ac = null, out = null, src = null, track = null, t0 = 0, muted = false;
@@ -839,7 +822,6 @@ function start(film) {
   };
 
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const autoRipples = [[24.2, 0.5, 0.45, 0.8], [35.5, 0.5, 0.8, 0.7]];   // the lily opening; the lake under the moon
 
   function tick(now) {
     requestAnimationFrame(tick);
@@ -847,16 +829,13 @@ function start(film) {
     const dt = Math.min(rawDt, 100) / 1000;
     last = now;
     if (lost) return;
-    const prev = pos, c = cur.meta.cycle;
+    const c = cur.meta.cycle;
     if (playing) pos = audioClock() ? (((ac.currentTime - t0) % c) + c) % c : (pos + dt) % c;
-    if (playing) for (const [a, x, y, s] of autoRipples) if (prev < a && pos >= a) ripple(x, y, s);
     fx.intro = Math.min(1, fx.intro + dt / 2.2);
     energyS += (energy - energyS) * Math.min(1, dt * 3);
     fx.energy = energyS;
     const dawn = 1 - smooth(6.8, 9.2, pos);                  // the first moments are tiny: lift them out of the dark
     fx.expo = 1 + 1.5 * dawn; fx.thr = 0.16 - 0.12 * dawn;
-    for (const r of fx.ripples) r.age += dt;
-    fx.ripples = fx.ripples.filter(r => r.age < 4);
     paint();
     if (playing && document.visibilityState === "visible" && view.fancy) {
       frames++;
@@ -883,22 +862,15 @@ function start(film) {
     }
   }
 
-  function ripple(x, y, s) {
-    fx.ripples.push({ x, y, age: 0, s: s || 1 });
-    if (fx.ripples.length > 4) fx.ripples.shift();
-  }
-
   onLost = () => { lost = true; };
   onRestored = () => { lost = false; use(cur); fit(); };
 
-  // touch: a tap ripples the water; a double tap (or double click) toggles full screen
+  // a double tap (or double click) toggles full screen; nothing else reacts to the pointer
   let lastTap = 0, lastX = 0, lastY = 0, idleT = 0;
   onTap = e => {
     const now = performance.now();
     if (now - lastTap < 320 && Math.hypot(e.clientX - lastX, e.clientY - lastY) < 48) { lastTap = 0; toggleFull(); return; }
     lastTap = now; lastX = e.clientX; lastY = e.clientY;
-    const r = cv.getBoundingClientRect();
-    ripple((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, 1);
   };
   const wakeCursor = () => { document.body.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add("idle"), 1800); };
   document.addEventListener("pointermove", wakeCursor);
